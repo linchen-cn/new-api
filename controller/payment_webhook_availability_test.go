@@ -167,3 +167,27 @@ func TestEpayWebhookEnabledRequiresTopUpAndWebhookConfig(t *testing.T) {
 	operation_setting.PayMethods = nil
 	require.False(t, isEpayWebhookEnabled())
 }
+
+func TestAlipayWebhookEnabledRequiresComplianceAndCredentials(t *testing.T) {
+	confirmPaymentComplianceForTest(t)
+	originalAppId := setting.AlipayAppId
+	originalPrivateKey := setting.AlipayPrivateKey
+	originalPublicKey := setting.AlipayPublicKey
+	t.Cleanup(func() {
+		setting.AlipayAppId = originalAppId
+		setting.AlipayPrivateKey = originalPrivateKey
+		setting.AlipayPublicKey = originalPublicKey
+	})
+
+	setting.AlipayAppId = "2021000000000000"
+	setting.AlipayPrivateKey = "private_key"
+	setting.AlipayPublicKey = ""
+	require.False(t, isAlipayWebhookEnabled())
+
+	setting.AlipayPublicKey = "public_key"
+	require.True(t, isAlipayWebhookEnabled())
+	require.True(t, isAlipayTopUpEnabled())
+
+	setting.AlipayPrivateKey = ""
+	require.False(t, isAlipayWebhookEnabled())
+}

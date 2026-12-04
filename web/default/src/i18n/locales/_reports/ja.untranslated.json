@@ -1,4 +1,5 @@
 {
+  "2021xxxxxxxxxxxx": "2021xxxxxxxxxxxx",
   "Access Key ID": "Access Key ID",
   "Access Secret": "Access Secret",
   "Alibaba Cloud AccessKey ID": "Alibaba Cloud AccessKey ID",
@@ -15,6 +16,8 @@
   "Generate": "Generate",
   "Generate Video": "Generate Video",
   "Generated images will appear here": "Generated images will appear here",
+  "MIIBIjANBgkqhkiG...": "MIIBIjANBgkqhkiG...",
+  "MIIEvQIBADANBgkq...": "MIIEvQIBADANBgkq...",
   "No images generated": "No images generated",
   "Only image files are supported": "Only image files are supported",
   "Paste image URL...": "Paste image URL...",

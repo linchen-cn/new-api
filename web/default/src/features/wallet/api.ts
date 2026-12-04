@@ -38,6 +38,9 @@ import type {
   WaffoPaymentResponse,
   WaffoPancakePaymentRequest,
   WaffoPancakePaymentResponse,
+  AlipayPaymentRequest,
+  AlipayPaymentResponse,
+  AlipayQueryResponse,
 } from './types'
 
 // ============================================================================
@@ -165,6 +168,34 @@ export async function requestWaffoPancakePayment(
   const res = await api.post('/api/user/waffo-pancake/pay', request, {
     skipBusinessError: true,
   } as Record<string, unknown>)
+  return res.data
+}
+
+/**
+ * Request Alipay direct payment
+ */
+export async function requestAlipayPayment(
+  request: AlipayPaymentRequest
+): Promise<AlipayPaymentResponse> {
+  const res = await api.post('/api/user/alipay/pay', request, {
+    skipBusinessError: true,
+  } as Record<string, unknown>)
+  return res.data
+}
+
+/**
+ * Query an Alipay order status (used for QR code polling)
+ */
+export async function queryAlipayOrder(
+  tradeNo: string
+): Promise<AlipayQueryResponse> {
+  const res = await api.post(
+    '/api/user/alipay/query',
+    { trade_no: tradeNo },
+    {
+      skipBusinessError: true,
+    } as Record<string, unknown>
+  )
   return res.data
 }
 

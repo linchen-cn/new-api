@@ -23,6 +23,7 @@ import { useStatus } from '@/hooks/use-status'
 import { useSystemConfig } from '@/hooks/use-system-config'
 import { SectionPageLayout } from '@/components/layout'
 import { AffiliateRewardsCard } from './components/affiliate-rewards-card'
+import { AlipayQrDialog } from './components/dialogs/alipay-qr-dialog'
 import { BillingHistoryDialog } from './components/dialogs/billing-history-dialog'
 import { CreemConfirmDialog } from './components/dialogs/creem-confirm-dialog'
 import { PaymentConfirmDialog } from './components/dialogs/payment-confirm-dialog'
@@ -39,10 +40,12 @@ import {
   useCreemPayment,
   useWaffoPayment,
   useWaffoPancakePayment,
+  useAlipayPayment,
 } from './hooks'
 import {
   getDefaultPaymentType,
   getMinTopupAmount,
+  isAlipayDirectPayment,
   isWaffoPancakePayment,
 } from './lib'
 import type {
@@ -50,6 +53,7 @@ import type {
   PaymentMethod,
   PresetAmount,
   CreemProduct,
+  AlipayPaymentData,
 } from './types'
 
 interface WalletProps {
@@ -73,6 +77,8 @@ export function Wallet(props: WalletProps) {
   const [selectedCreemProduct, setSelectedCreemProduct] =
     useState<CreemProduct | null>(null)
   const [showSubscriptionPanel, setShowSubscriptionPanel] = useState(true)
+  const [alipayOrder, setAlipayOrder] = useState<AlipayPaymentData | null>(null)
+  const [alipaySwitching, setAlipaySwitching] = useState(false)
 
   const { status } = useStatus()
   const { currency } = useSystemConfig()
@@ -102,6 +108,7 @@ export function Wallet(props: WalletProps) {
   const { processWaffoPayment } = useWaffoPayment()
   const { processing: pancakeProcessing, processWaffoPancakePayment } =
     useWaffoPancakePayment()
+  const { processAlipayPayment } = useAlipayPayment()
 
   // Fetch and refresh user data
   const fetchUser = useCallback(async () => {
@@ -185,16 +192,48 @@ export function Wallet(props: WalletProps) {
   const handlePaymentConfirm = async () => {
     if (!selectedPaymentMethod) return
 
-    const isPancake = isWaffoPancakePayment(selectedPaymentMethod.type)
+    const paymentType = selectedPaymentMethod.type
+
+    if (isAlipayDirectPayment(paymentType)) {
+      const result = await processAlipayPayment(topupAmount, 'auto')
+      if (!result) return
+
+      setConfirmDialogOpen(false)
+      if (result.kind === 'qr') {
+        setAlipayOrder(result.payload)
+      }
+      return
+    }
+
+    const isPancake = isWaffoPancakePayment(paymentType)
     const success = isPancake
       ? await processWaffoPancakePayment(topupAmount)
-      : await processPayment(topupAmount, selectedPaymentMethod.type)
+      : await processPayment(topupAmount, paymentType)
 
     if (success) {
       setConfirmDialogOpen(false)
       await fetchUser()
     }
   }
+
+  // Handle switching from the QR channel to the desktop redirect flow
+  const handleAlipaySwitchToPage = async () => {
+    setAlipaySwitching(true)
+    try {
+      const result = await processAlipayPayment(topupAmount, 'page')
+      if (result) {
+        setAlipayOrder(null)
+      }
+    } finally {
+      setAlipaySwitching(false)
+    }
+  }
+
+  // Handle a confirmed Alipay payment (polling detected success)
+  const handleAlipayPaid = useCallback(async () => {
+    setAlipayOrder(null)
+    await fetchUser()
+  }, [fetchUser])
 
   // Handle redemption
   const handleRedeem = async () => {
@@ -339,6 +378,21 @@ export function Wallet(props: WalletProps) {
         discountRate={getDiscountRate()}
         usdExchangeRate={effectiveUsdExchangeRate}
       />
+
+      {alipayOrder?.qr_code && (
+        <AlipayQrDialog
+          open={Boolean(alipayOrder)}
+          onOpenChange={(open) => {
+            if (!open) setAlipayOrder(null)
+          }}
+          qrCode={alipayOrder.qr_code}
+          tradeNo={alipayOrder.trade_no}
+          money={alipayOrder.money}
+          onPaid={handleAlipayPaid}
+          onSwitchToPage={handleAlipaySwitchToPage}
+          switching={alipaySwitching}
+        />
+      )}
 
       <TransferDialog
         open={transferDialogOpen}

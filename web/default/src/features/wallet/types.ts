@@ -150,6 +150,8 @@ export interface TopupInfo {
   enable_waffo_pancake_topup?: boolean
   /** Minimum topup amount for Waffo Pancake */
   waffo_pancake_min_topup?: number
+  /** Whether Alipay direct topup is enabled */
+  enable_alipay_topup?: boolean
   /** Whether redemption code usage is enabled */
   enable_redemption?: boolean
   /** Whether compliance confirmation has been completed */
@@ -211,6 +213,59 @@ export interface AmountRequest {
   /** Topup amount to calculate */
   amount: number
 }
+
+/**
+ * Alipay direct payment channel
+ */
+export type AlipayChannel = 'qr' | 'page' | 'wap'
+
+/**
+ * Alipay direct payment request parameters
+ */
+export interface AlipayPaymentRequest {
+  /** Topup amount */
+  amount: number
+  /** Payment method identifier */
+  payment_method: 'alipay_direct'
+  /** Collection channel chosen by the client */
+  channel: AlipayChannel
+}
+
+/**
+ * Alipay direct payment response data
+ */
+export interface AlipayPaymentData {
+  /** Channel actually used */
+  pay_type: AlipayChannel
+  /** Merchant order number */
+  trade_no: string
+  /** Amount to pay in CNY */
+  money: number
+  /** QR code content for the face-to-face channel */
+  qr_code?: string
+  /** Signed redirect URL for page/wap channels */
+  pay_link?: string
+}
+export type AlipayPaymentResponse = ApiResponse<AlipayPaymentData>
+
+/**
+ * Alipay order query request parameters
+ */
+export interface AlipayQueryRequest {
+  /** Merchant order number */
+  trade_no: string
+}
+
+/**
+ * Alipay order query response data
+ */
+export interface AlipayQueryData {
+  /** Local order status */
+  status: TopupStatus
+  /** Amount to pay in CNY */
+  money: number
+}
+export type AlipayQueryResponse = ApiResponse<AlipayQueryData>
 
 /**
  * Affiliate quota transfer request
