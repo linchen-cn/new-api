@@ -8,7 +8,9 @@ import (
 	"github.com/QuantumNous/new-api/dto"
 	"github.com/QuantumNous/new-api/pkg/billingexpr"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
+	"github.com/QuantumNous/new-api/setting/ratio_setting"
 	"github.com/shopspring/decimal"
+	"github.com/stretchr/testify/require"
 )
 
 // Claude Sonnet-style tiered expression: standard vs long-context
@@ -332,6 +334,46 @@ func TestTryTieredSettle_GroupRatioZero(t *testing.T) {
 	if quota != 0 {
 		t.Fatalf("quota = %d, want 0 (group ratio = 0)", quota)
 	}
+}
+
+func TestTryTieredSettle_GroupCacheRatioExclusion(t *testing.T) {
+	cacheSetting := ratio_setting.GetGroupRatioSetting().GroupCacheRatioEnabled
+	previousSettings := cacheSetting.ReadAll()
+	t.Cleanup(func() {
+		cacheSetting.Clear()
+		cacheSetting.AddAll(previousSettings)
+	})
+	cacheSetting.Set("vip", false)
+
+	params := billingexpr.TokenParams{P: 1000, C: 100, CR: 2000}
+
+	t.Run("cache follows group ratio by default", func(t *testing.T) {
+		info := makeRelayInfo(cacheExpr, 0.5, 1000, 100)
+		info.UsingGroup = "default"
+
+		ok, quota, result := TryTieredSettle(info, params)
+
+		require.True(t, ok)
+		// before = (1000*2 + 100*10 + 2000*0.2)/1M*500K = 1700; 1700*0.5 = 850
+		require.Equal(t, 850, quota)
+		require.Zero(t, result.CacheQuotaBeforeGroup)
+	})
+
+	t.Run("cache keeps original price for opted-out group", func(t *testing.T) {
+		info := makeRelayInfo(cacheExpr, 0.5, 1000, 100)
+		info.UsingGroup = "vip"
+
+		ok, quota, result := TryTieredSettle(info, params)
+
+		require.True(t, ok)
+		// cache share = (3400-3000)/1M*500K = 200
+		// after = (1700-200)*0.5 + 200 = 950
+		require.Equal(t, 950, quota)
+		require.InDelta(t, 200, result.CacheQuotaBeforeGroup, 1e-9)
+
+		summary := textQuotaSummary{ToolCallSurchargeQuota: decimal.NewFromInt(100)}
+		require.Equal(t, 1050, composeTieredTextQuota(info, summary, quota, result))
+	})
 }
 
 // ---------------------------------------------------------------------------

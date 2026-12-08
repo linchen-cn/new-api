@@ -57,6 +57,7 @@ const defaultBillingSettings: BillingSettings = {
   GroupGroupRatio: '',
   AutoGroups: '',
   DefaultUseAutoGroup: false,
+  'group_ratio_setting.group_cache_ratio_enabled': '{}',
   'group_ratio_setting.group_special_usable_group': '{}',
   PayAddress: '',
   EpayId: '',

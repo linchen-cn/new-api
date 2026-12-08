@@ -39,6 +39,7 @@ import {
 } from '@/components/ui/collapsible'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Switch } from '@/components/ui/switch'
 
 import { safeJsonParse } from '../utils/json-parser'
 
@@ -48,6 +49,7 @@ type GroupRatioVisualEditorProps = {
   userUsableGroups: string
   groupGroupRatio: string
   autoGroups: string
+  groupCacheRatioEnabled: string
   onChange: (field: string, value: string) => void
 }
 
@@ -60,6 +62,7 @@ type GroupPricingRow = {
   _id: string
   name: string
   ratio: number
+  cacheEnabled: boolean
   selectable: boolean
   description: string
 }
@@ -86,7 +89,8 @@ function normalizeRatio(value: unknown): number {
 
 function buildGroupPricingRows(
   groupRatio: string,
-  userUsableGroups: string
+  userUsableGroups: string,
+  groupCacheRatioEnabled: string
 ): GroupPricingRow[] {
   const ratioMap = safeJsonParse<Record<string, number>>(groupRatio, {
     fallback: {},
@@ -96,12 +100,20 @@ function buildGroupPricingRows(
     fallback: {},
     context: 'user usable groups',
   })
+  const cacheMap = safeJsonParse<Record<string, boolean>>(
+    groupCacheRatioEnabled,
+    {
+      fallback: {},
+      context: 'group cache ratios',
+    }
+  )
   const names = new Set([...Object.keys(ratioMap), ...Object.keys(usableMap)])
 
   return [...names].map((name) => ({
     _id: createGroupPricingId(),
     name,
     ratio: normalizeRatio(ratioMap[name]),
+    cacheEnabled: cacheMap[name] !== false,
     selectable: Object.hasOwn(usableMap, name),
     description: String(usableMap[name] ?? ''),
   }))
@@ -110,11 +122,15 @@ function buildGroupPricingRows(
 function serializeGroupPricingRows(rows: GroupPricingRow[]) {
   const groupRatio: Record<string, number> = {}
   const userUsableGroups: Record<string, string> = {}
+  const groupCacheRatioEnabled: Record<string, boolean> = {}
 
   for (const row of rows) {
     const name = row.name.trim()
     if (!name) continue
     groupRatio[name] = normalizeRatio(row.ratio)
+    if (!row.cacheEnabled) {
+      groupCacheRatioEnabled[name] = false
+    }
     if (row.selectable) {
       userUsableGroups[name] = row.description
     }
@@ -123,6 +139,7 @@ function serializeGroupPricingRows(rows: GroupPricingRow[]) {
   return {
     GroupRatio: JSON.stringify(groupRatio, null, 2),
     UserUsableGroups: JSON.stringify(userUsableGroups, null, 2),
+    GroupCacheRatioEnabled: JSON.stringify(groupCacheRatioEnabled, null, 2),
   }
 }
 
@@ -137,16 +154,25 @@ function groupPricingSignature(rows: GroupPricingRow[]): string {
       fallback: {},
       silent: true,
     }),
+    groupCacheRatioEnabled: safeJsonParse(serialized.GroupCacheRatioEnabled, {
+      fallback: {},
+      silent: true,
+    }),
   })
 }
 
 function sourceGroupPricingSignature(
   groupRatio: string,
-  userUsableGroups: string
+  userUsableGroups: string,
+  groupCacheRatioEnabled: string
 ): string {
   return JSON.stringify({
     groupRatio: safeJsonParse(groupRatio, { fallback: {}, silent: true }),
     userUsableGroups: safeJsonParse(userUsableGroups, {
+      fallback: {},
+      silent: true,
+    }),
+    groupCacheRatioEnabled: safeJsonParse(groupCacheRatioEnabled, {
       fallback: {},
       silent: true,
     }),
@@ -159,6 +185,7 @@ export const GroupRatioVisualEditor = memo(function GroupRatioVisualEditor({
   userUsableGroups,
   groupGroupRatio,
   autoGroups,
+  groupCacheRatioEnabled,
   onChange,
 }: GroupRatioVisualEditorProps) {
   const { t } = useTranslation()
@@ -402,6 +429,7 @@ export const GroupRatioVisualEditor = memo(function GroupRatioVisualEditor({
       <GroupPricingTable
         groupRatio={groupRatio}
         userUsableGroups={userUsableGroups}
+        groupCacheRatioEnabled={groupCacheRatioEnabled}
         onChange={onChange}
       />
 
@@ -728,31 +756,38 @@ export const GroupRatioVisualEditor = memo(function GroupRatioVisualEditor({
 type GroupPricingTableProps = {
   groupRatio: string
   userUsableGroups: string
+  groupCacheRatioEnabled: string
   onChange: (field: string, value: string) => void
 }
 
 function GroupPricingTable({
   groupRatio,
   userUsableGroups,
+  groupCacheRatioEnabled,
   onChange,
 }: GroupPricingTableProps) {
   const { t } = useTranslation()
   const [rows, setRows] = useState<GroupPricingRow[]>(() =>
-    buildGroupPricingRows(groupRatio, userUsableGroups)
+    buildGroupPricingRows(groupRatio, userUsableGroups, groupCacheRatioEnabled)
   )
 
   useEffect(() => {
     const incomingSignature = sourceGroupPricingSignature(
       groupRatio,
-      userUsableGroups
+      userUsableGroups,
+      groupCacheRatioEnabled
     )
     setRows((currentRows) => {
       if (groupPricingSignature(currentRows) === incomingSignature) {
         return currentRows
       }
-      return buildGroupPricingRows(groupRatio, userUsableGroups)
+      return buildGroupPricingRows(
+        groupRatio,
+        userUsableGroups,
+        groupCacheRatioEnabled
+      )
     })
-  }, [groupRatio, userUsableGroups])
+  }, [groupRatio, userUsableGroups, groupCacheRatioEnabled])
 
   const emitRows = useCallback(
     (nextRows: GroupPricingRow[]) => {
@@ -760,6 +795,7 @@ function GroupPricingTable({
       const serialized = serializeGroupPricingRows(nextRows)
       onChange('GroupRatio', serialized.GroupRatio)
       onChange('UserUsableGroups', serialized.UserUsableGroups)
+      onChange('GroupCacheRatioEnabled', serialized.GroupCacheRatioEnabled)
     },
     [onChange]
   )
@@ -791,6 +827,7 @@ function GroupPricingTable({
         _id: createGroupPricingId(),
         name,
         ratio: 1,
+        cacheEnabled: true,
         selectable: true,
         description: '',
       },
@@ -874,6 +911,22 @@ function GroupPricingTable({
                       )
                     }
                   />
+                ),
+              },
+              {
+                id: 'cache-ratio',
+                header: t('Cache group ratio'),
+                className: 'w-32 text-center',
+                cell: (row) => (
+                  <div className='flex justify-center'>
+                    <Switch
+                      checked={row.cacheEnabled}
+                      onCheckedChange={(checked) =>
+                        updateRow(row._id, 'cacheEnabled', checked)
+                      }
+                      aria-label={t('Cache group ratio')}
+                    />
+                  </div>
                 ),
               },
               {

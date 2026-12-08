@@ -46,6 +46,8 @@ const getGroupDefaults = (settings: BillingSettings) => ({
   GroupGroupRatio: settings.GroupGroupRatio,
   AutoGroups: settings.AutoGroups,
   DefaultUseAutoGroup: settings.DefaultUseAutoGroup,
+  GroupCacheRatioEnabled:
+    settings['group_ratio_setting.group_cache_ratio_enabled'],
   GroupSpecialUsableGroup:
     settings['group_ratio_setting.group_special_usable_group'],
 })

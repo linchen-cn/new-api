@@ -4,6 +4,7 @@ import (
 	"github.com/QuantumNous/new-api/dto"
 	"github.com/QuantumNous/new-api/pkg/billingexpr"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
+	"github.com/QuantumNous/new-api/setting/ratio_setting"
 )
 
 // TieredResultWrapper wraps billingexpr.TieredResult for use at the service layer.
@@ -112,5 +113,34 @@ func TryTieredSettle(relayInfo *relaycommon.RelayInfo, params billingexpr.TokenP
 		return true, quota, nil
 	}
 
+	if !ratio_setting.IsGroupCacheRatioEnabled(relayInfo.UsingGroup) {
+		excludeTieredCacheFromGroupRatio(snap, params, requestInput, &tr)
+	}
+
 	return true, tr.ActualQuotaAfterGroup, &tr
+}
+
+// excludeTieredCacheFromGroupRatio re-prices the same expression with cache
+// tokens zeroed so the cache share stays at its original price while the rest
+// keeps the group ratio. Skipped when the expression does not bill cache tokens
+// separately (the difference is then non-positive).
+func excludeTieredCacheFromGroupRatio(snap *billingexpr.BillingSnapshot, params billingexpr.TokenParams, request billingexpr.RequestInput, tr *billingexpr.TieredResult) {
+	if params.CR == 0 && params.CC == 0 && params.CC1h == 0 {
+		return
+	}
+	noCacheParams := params
+	noCacheParams.CR = 0
+	noCacheParams.CC = 0
+	noCacheParams.CC1h = 0
+	noCacheResult, err := billingexpr.ComputeTieredQuotaWithRequest(snap, noCacheParams, request)
+	if err != nil {
+		return
+	}
+	cacheQuota := tr.ActualQuotaBeforeGroup - noCacheResult.ActualQuotaBeforeGroup
+	if cacheQuota <= 0 {
+		return
+	}
+	tr.CacheQuotaBeforeGroup = cacheQuota
+	nonCacheQuota := tr.ActualQuotaBeforeGroup - cacheQuota
+	tr.ActualQuotaAfterGroup = billingexpr.QuotaRound(nonCacheQuota*snap.GroupRatio + cacheQuota)
 }

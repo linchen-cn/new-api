@@ -222,6 +222,19 @@ quota = exprOutput / 1,000,000 * QuotaPerUnit * groupRatio
 
 This matches the per-call billing pattern: `quota = modelPrice * QuotaPerUnit * groupRatio`.
 
+**Group cache exclusion:** when the group used by the request is configured
+with `group_ratio_setting.group_cache_ratio_enabled[group] = false`, cache
+tokens are billed at their original price and are excluded from `groupRatio`.
+Settlement then re-evaluates the same expression with `cr`, `cc` and `cc1h`
+zeroed to obtain the cache share (`cache_quota_before_group`) and computes:
+
+```
+quota = (quotaBeforeGroup - cacheQuotaBeforeGroup) * groupRatio + cacheQuotaBeforeGroup
+```
+
+If the expression does not price cache tokens separately (no `cr`/`cc`/`cc1h`
+references), the cache share is zero and the normal conversion above applies.
+
 ### Expression Versioning
 
 Expressions can carry a version prefix: `v1:tier(...)`. No prefix = v1.

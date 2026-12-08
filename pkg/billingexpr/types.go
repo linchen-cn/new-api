@@ -55,8 +55,12 @@ type BillingSnapshot struct {
 type TieredResult struct {
 	ActualQuotaBeforeGroup float64 `json:"actual_quota_before_group"`
 	ActualQuotaAfterGroup  int     `json:"actual_quota_after_group"`
-	MatchedTier            string  `json:"matched_tier"`
-	CrossedTier            bool    `json:"crossed_tier"`
+	// CacheQuotaBeforeGroup is the portion of ActualQuotaBeforeGroup produced
+	// by cache read/creation tokens when that group excludes cache tokens from
+	// the group ratio. Zero means cache tokens follow the normal group ratio.
+	CacheQuotaBeforeGroup float64 `json:"cache_quota_before_group,omitempty"`
+	MatchedTier           string  `json:"matched_tier"`
+	CrossedTier           bool    `json:"crossed_tier"`
 }
 
 // ExprHashString returns the SHA-256 hex digest of an expression string.

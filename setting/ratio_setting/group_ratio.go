@@ -36,6 +36,7 @@ type GroupRatioSetting struct {
 	GroupRatio              *types.RWMap[string, float64]            `json:"group_ratio"`
 	GroupGroupRatio         *types.RWMap[string, map[string]float64] `json:"group_group_ratio"`
 	GroupSpecialUsableGroup *types.RWMap[string, map[string]string]  `json:"group_special_usable_group"`
+	GroupCacheRatioEnabled  *types.RWMap[string, bool]               `json:"group_cache_ratio_enabled"`
 }
 
 var groupRatioSetting GroupRatioSetting
@@ -51,6 +52,7 @@ func init() {
 		GroupSpecialUsableGroup: groupSpecialUsableGroup,
 		GroupRatio:              groupRatioMap,
 		GroupGroupRatio:         groupGroupRatioMap,
+		GroupCacheRatioEnabled:  types.NewRWMap[string, bool](),
 	}
 
 	config.GlobalConfig.Register("group_ratio_setting", &groupRatioSetting)
@@ -61,7 +63,20 @@ func GetGroupRatioSetting() *GroupRatioSetting {
 		groupRatioSetting.GroupSpecialUsableGroup = types.NewRWMap[string, map[string]string]()
 		groupRatioSetting.GroupSpecialUsableGroup.AddAll(defaultGroupSpecialUsableGroup)
 	}
+	if groupRatioSetting.GroupCacheRatioEnabled == nil {
+		groupRatioSetting.GroupCacheRatioEnabled = types.NewRWMap[string, bool]()
+	}
 	return &groupRatioSetting
+}
+
+// IsGroupCacheRatioEnabled reports whether cache tokens use the group ratio
+// for the given group. Groups without an explicit setting default to enabled.
+func IsGroupCacheRatioEnabled(group string) bool {
+	enabled, ok := GetGroupRatioSetting().GroupCacheRatioEnabled.Get(group)
+	if !ok {
+		return true
+	}
+	return enabled
 }
 
 func GetGroupRatioCopy() map[string]float64 {

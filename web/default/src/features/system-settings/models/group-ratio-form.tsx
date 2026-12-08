@@ -66,6 +66,7 @@ type GroupFormValues = {
   GroupGroupRatio: string
   AutoGroups: string
   DefaultUseAutoGroup: boolean
+  GroupCacheRatioEnabled: string
   GroupSpecialUsableGroup: string
 }
 
@@ -141,6 +142,7 @@ export const GroupRatioForm = memo(function GroupRatioForm({
               userUsableGroups={form.watch('UserUsableGroups')}
               groupGroupRatio={form.watch('GroupGroupRatio')}
               autoGroups={form.watch('AutoGroups')}
+              groupCacheRatioEnabled={form.watch('GroupCacheRatioEnabled')}
               onChange={(field, value) =>
                 handleFieldChange(field as keyof GroupFormValues, value)
               }
@@ -288,6 +290,25 @@ export const GroupRatioForm = memo(function GroupRatioForm({
                   <FormDescription>
                     {t(
                       'Nested JSON defining per-group rules for adding (+:), removing (-:), or appending usable groups.'
+                    )}
+                  </FormDescription>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
+            <FormField
+              control={form.control}
+              name='GroupCacheRatioEnabled'
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>{t('Cache group ratio settings')}</FormLabel>
+                  <FormControl>
+                    <Textarea rows={6} {...field} />
+                  </FormControl>
+                  <FormDescription>
+                    {t(
+                      'JSON map of group → whether cache tokens use the group ratio. Groups not listed use the group ratio for cache tokens.'
                     )}
                   </FormDescription>
                   <FormMessage />

@@ -14,6 +14,7 @@ import (
 	perfmetrics "github.com/QuantumNous/new-api/pkg/perf_metrics"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/QuantumNous/new-api/setting/operation_setting"
+	"github.com/QuantumNous/new-api/setting/ratio_setting"
 	"github.com/QuantumNous/new-api/types"
 
 	"github.com/bytedance/gopkg/util/gopool"
@@ -145,8 +146,12 @@ func composeTieredTextQuota(relayInfo *relaycommon.RelayInfo, summary textQuotaS
 
 	if tieredResult != nil {
 		if snap := relayInfo.TieredBillingSnapshot; snap != nil {
-			return int(decimal.NewFromFloat(tieredResult.ActualQuotaBeforeGroup).
+			dCacheQuota := decimal.NewFromFloat(tieredResult.CacheQuotaBeforeGroup)
+			dNonCacheQuota := decimal.NewFromFloat(tieredResult.ActualQuotaBeforeGroup).Sub(dCacheQuota)
+			dAfterGroup := dNonCacheQuota.
 				Mul(decimal.NewFromFloat(snap.GroupRatio)).
+				Add(dCacheQuota)
+			return int(dAfterGroup.
 				Add(summary.ToolCallSurchargeQuota).
 				Round(0).
 				IntPart())
@@ -272,9 +277,14 @@ func calculateTextQuotaSummary(ctx *gin.Context, relayInfo *relaycommon.RelayInf
 			}
 		}
 
-		promptQuota := baseTokens.Add(cachedTokensWithRatio).Add(imageTokensWithRatio).Add(cachedCreationTokensWithRatio)
+		cacheBillingRatio := ratio
+		if !ratio_setting.IsGroupCacheRatioEnabled(relayInfo.UsingGroup) {
+			cacheBillingRatio = dModelRatio
+		}
+		promptQuota := baseTokens.Add(imageTokensWithRatio)
+		cacheQuota := cachedTokensWithRatio.Add(cachedCreationTokensWithRatio).Mul(cacheBillingRatio)
 		completionQuota := dCompletionTokens.Mul(dCompletionRatio)
-		quotaCalculateDecimal := promptQuota.Add(completionQuota).Mul(ratio)
+		quotaCalculateDecimal := promptQuota.Add(completionQuota).Mul(ratio).Add(cacheQuota)
 		quotaCalculateDecimal = quotaCalculateDecimal.Add(summary.ToolCallSurchargeQuota)
 		quotaCalculateDecimal = quotaCalculateDecimal.Add(audioInputQuota)
 

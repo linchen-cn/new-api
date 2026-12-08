@@ -9,6 +9,7 @@ import (
 	"github.com/QuantumNous/new-api/dto"
 	"github.com/QuantumNous/new-api/pkg/billingexpr"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
+	"github.com/QuantumNous/new-api/setting/ratio_setting"
 	"github.com/QuantumNous/new-api/types"
 
 	"github.com/gin-gonic/gin"
@@ -66,6 +67,55 @@ func TestCalculateTextQuotaSummaryUnifiedForClaudeSemantic(t *testing.T) {
 	require.Equal(t, messageSummary.CacheCreationTokens1h, chatSummary.CacheCreationTokens1h)
 	require.True(t, chatSummary.IsClaudeUsageSemantic)
 	require.Equal(t, 1488, chatSummary.Quota)
+}
+
+func TestCalculateTextQuotaSummaryCacheGroupRatioSetting(t *testing.T) {
+	cacheSetting := ratio_setting.GetGroupRatioSetting().GroupCacheRatioEnabled
+	previousSettings := cacheSetting.ReadAll()
+	t.Cleanup(func() {
+		cacheSetting.Clear()
+		cacheSetting.AddAll(previousSettings)
+	})
+	cacheSetting.Set("vip", false)
+
+	gin.SetMode(gin.TestMode)
+	ctx, _ := gin.CreateTestContext(httptest.NewRecorder())
+	usage := &dto.Usage{
+		PromptTokens:     1000,
+		CompletionTokens: 200,
+		PromptTokensDetails: dto.InputTokenDetails{
+			CachedTokens:         100,
+			CachedCreationTokens: 50,
+		},
+	}
+
+	tests := []struct {
+		name          string
+		usingGroup    string
+		expectedQuota int
+	}{
+		{name: "cache uses group ratio for unconfigured group", usingGroup: "default", expectedQuota: 661},
+		{name: "cache excludes group ratio for disabled group", usingGroup: "vip", expectedQuota: 698},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			relayInfo := &relaycommon.RelayInfo{
+				RelayFormat:     types.RelayFormatOpenAI,
+				UsingGroup:      tt.usingGroup,
+				OriginModelName: "gpt-4o",
+				PriceData: types.PriceData{
+					ModelRatio:         1,
+					CompletionRatio:    2,
+					CacheRatio:         0.1,
+					CacheCreationRatio: 1.25,
+					GroupRatioInfo:     types.GroupRatioInfo{GroupRatio: 0.5},
+				},
+				StartTime: time.Now(),
+			}
+			summary := calculateTextQuotaSummary(ctx, relayInfo, usage)
+			require.Equal(t, tt.expectedQuota, summary.Quota)
+		})
+	}
 }
 
 func TestCalculateTextQuotaSummaryUsesSplitClaudeCacheCreationRatios(t *testing.T) {
