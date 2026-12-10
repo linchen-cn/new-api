@@ -20,8 +20,9 @@ import { useState, useCallback, useMemo } from 'react'
 import { useQueryClient, useIsFetching } from '@tanstack/react-query'
 import { useNavigate, getRouteApi } from '@tanstack/react-router'
 import type { Table } from '@tanstack/react-table'
-import { Eye, EyeOff } from 'lucide-react'
+import { Download, Eye, EyeOff, Loader2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { toast } from 'sonner'
 import { useIsAdmin } from '@/hooks/use-admin'
 import { Button } from '@/components/ui/button'
 import {
@@ -38,6 +39,7 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip'
 import { LOG_TYPE_ALL_VALUE, LOG_TYPE_FILTERS } from '../constants'
+import { exportCommonLogsCsv } from '../lib/export-csv'
 import { buildSearchParams } from '../lib/filter'
 import { getDefaultTimeRange } from '../lib/utils'
 import type { CommonLogFilters } from '../types'
@@ -118,6 +120,7 @@ export function CommonLogsFilterBar<TData>(
   const isAdmin = useIsAdmin()
   const { sensitiveVisible, setSensitiveVisible } = useUsageLogsContext()
   const fetchingLogs = useIsFetching({ queryKey: ['logs'] })
+  const [exporting, setExporting] = useState(false)
 
   const searchState = useMemo<CommonLogDraft>(() => {
     const { start, end } = getDefaultTimeRange()
@@ -225,6 +228,28 @@ export function CommonLogsFilterBar<TData>(
     queryClient.invalidateQueries({ queryKey: ['usage-logs-stats'] })
   }, [navigate, queryClient])
 
+  const handleExport = useCallback(async () => {
+    setExporting(true)
+    try {
+      const result = await exportCommonLogsCsv({ isAdmin, searchParams })
+      if (result.truncated) {
+        toast.info(
+          t('Export limit reached, exported the first {{count}} logs', {
+            count: result.exported,
+          })
+        )
+      } else {
+        toast.success(
+          t('Exported {{count}} logs', { count: result.exported })
+        )
+      }
+    } catch {
+      toast.error(t('Export failed'))
+    } finally {
+      setExporting(false)
+    }
+  }, [isAdmin, searchParams, t])
+
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
       if (e.key === 'Enter') handleApply()
@@ -286,6 +311,17 @@ export function CommonLogsFilterBar<TData>(
         {sensitiveVisible ? t('Hide') : t('Show')}
       </TooltipContent>
     </Tooltip>
+  )
+
+  const exportButton = (
+    <Button
+      variant='outline'
+      onClick={handleExport}
+      disabled={exporting}
+    >
+      {exporting ? <Loader2 className='animate-spin' /> : <Download />}
+      {t('Export CSV')}
+    </Button>
   )
 
   const dateRangeFilter = (
@@ -412,7 +448,12 @@ export function CommonLogsFilterBar<TData>(
     <LogsFilterToolbar
       table={props.table}
       stats={statsBar}
-      actionStart={sensitiveToggle}
+      actionStart={
+        <>
+          {sensitiveToggle}
+          {exportButton}
+        </>
+      }
       primaryFilters={
         <>
           {dateRangeFilter}

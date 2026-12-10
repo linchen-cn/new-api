@@ -1,8 +1,12 @@
 package controller
 
 import (
+	"bytes"
+	"encoding/csv"
+	"fmt"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/model"
@@ -174,4 +178,140 @@ func DeleteHistoryLogs(c *gin.Context) {
 		"data":    count,
 	})
 	return
+}
+
+const logExportLimit = 10000
+
+var logExportTypeNames = map[int]string{
+	model.LogTypeUnknown: "未知",
+	model.LogTypeTopup:   "充值",
+	model.LogTypeConsume: "消耗",
+	model.LogTypeManage:  "管理",
+	model.LogTypeSystem:  "系统",
+	model.LogTypeError:   "错误",
+	model.LogTypeRefund:  "退款",
+	model.LogTypeLogin:   "登录",
+}
+
+// ExportAllLogs exports admin-visible logs matching the current filters as CSV.
+func ExportAllLogs(c *gin.Context) {
+	exportLogsCsv(c, true)
+}
+
+// ExportUserLogs exports the current user's logs matching the current filters as CSV.
+func ExportUserLogs(c *gin.Context) {
+	exportLogsCsv(c, false)
+}
+
+func exportLogsCsv(c *gin.Context, isAdmin bool) {
+	logType, _ := strconv.Atoi(c.Query("type"))
+	startTimestamp, _ := strconv.ParseInt(c.Query("start_timestamp"), 10, 64)
+	endTimestamp, _ := strconv.ParseInt(c.Query("end_timestamp"), 10, 64)
+	tokenName := c.Query("token_name")
+	modelName := c.Query("model_name")
+	group := c.Query("group")
+	requestId := c.Query("request_id")
+	upstreamRequestId := c.Query("upstream_request_id")
+
+	var (
+		logs  []*model.Log
+		total int64
+		err   error
+	)
+	if isAdmin {
+		username := c.Query("username")
+		channel, _ := strconv.Atoi(c.Query("channel"))
+		logs, total, err = model.GetAllLogs(logType, startTimestamp, endTimestamp, modelName, username, tokenName, 0, logExportLimit, channel, group, requestId, upstreamRequestId)
+	} else {
+		logs, total, err = model.GetUserLogs(c.GetInt("id"), logType, startTimestamp, endTimestamp, modelName, tokenName, 0, logExportLimit, group, requestId, upstreamRequestId)
+	}
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+
+	header := []string{"时间", "类型"}
+	if isAdmin {
+		header = append(header, "用户")
+	}
+	header = append(header, "令牌", "模型", "分组")
+	if isAdmin {
+		header = append(header, "渠道")
+	}
+	header = append(header,
+		"输入 Token",
+		"输出 Token",
+		"缓存读取 Token",
+		"缓存写入 Token",
+		"费用 ",
+		"耗时",
+		"请求 ID",
+		"IP",
+	)
+
+	var buf bytes.Buffer
+	buf.WriteString("\xEF\xBB\xBF") // UTF-8 BOM for Excel
+	writer := csv.NewWriter(&buf)
+	if err := writer.Write(header); err != nil {
+		common.ApiError(c, err)
+		return
+	}
+
+	for _, log := range logs {
+		var other struct {
+			CacheTokens           int `json:"cache_tokens"`
+			CacheCreationTokens   int `json:"cache_creation_tokens"`
+			CacheCreationTokens5m int `json:"cache_creation_tokens_5m"`
+			CacheCreationTokens1h int `json:"cache_creation_tokens_1h"`
+		}
+		if log.Other != "" {
+			_ = common.UnmarshalJsonStr(log.Other, &other)
+		}
+		cacheWriteTokens := other.CacheCreationTokens
+		if other.CacheCreationTokens5m > 0 || other.CacheCreationTokens1h > 0 {
+			cacheWriteTokens = other.CacheCreationTokens5m + other.CacheCreationTokens1h
+		}
+
+		typeName := logExportTypeNames[log.Type]
+		if typeName == "" {
+			typeName = logExportTypeNames[model.LogTypeUnknown]
+		}
+		row := []string{
+			time.Unix(log.CreatedAt, 0).Format("2006-01-02 15:04:05"),
+			typeName,
+		}
+		if isAdmin {
+			row = append(row, log.Username)
+		}
+		row = append(row, log.TokenName, log.ModelName, log.Group)
+		if isAdmin {
+			row = append(row, log.ChannelName)
+		}
+		row = append(row,
+			strconv.Itoa(log.PromptTokens),
+			strconv.Itoa(log.CompletionTokens),
+			strconv.Itoa(other.CacheTokens),
+			strconv.Itoa(cacheWriteTokens),
+			fmt.Sprintf("%.6f", float64(log.Quota)/common.QuotaPerUnit),
+			strconv.Itoa(log.UseTime),
+			log.RequestId,
+			log.Ip,
+		)
+		if err := writer.Write(row); err != nil {
+			common.ApiError(c, err)
+			return
+		}
+	}
+	writer.Flush()
+	if err := writer.Error(); err != nil {
+		common.ApiError(c, err)
+		return
+	}
+
+	c.Header("Content-Disposition", fmt.Sprintf("attachment; filename=usage-logs-%s.csv", time.Now().Format("20060102-150405")))
+	c.Header("X-Export-Count", strconv.Itoa(len(logs)))
+	if total > int64(len(logs)) {
+		c.Header("X-Export-Truncated", "1")
+	}
+	c.Data(http.StatusOK, "text/csv; charset=utf-8", buf.Bytes())
 }
