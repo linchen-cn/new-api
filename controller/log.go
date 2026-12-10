@@ -180,7 +180,7 @@ func DeleteHistoryLogs(c *gin.Context) {
 	return
 }
 
-const logExportLimit = 10000
+const logExportLimit = 50000
 
 var logExportTypeNames = map[int]string{
 	model.LogTypeUnknown: "未知",
