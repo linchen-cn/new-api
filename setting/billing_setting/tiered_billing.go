@@ -11,20 +11,25 @@ import (
 const (
 	BillingModeRatio      = "ratio"
 	BillingModeTieredExpr = "tiered_expr"
+	BillingModePerSecond  = "per_second"
 	BillingModeField      = "billing_mode"
 	BillingExprField      = "billing_expr"
 )
 
 // BillingSetting is managed by config.GlobalConfig.Register.
-// DB keys: billing_setting.billing_mode, billing_setting.billing_expr
+// DB keys: billing_setting.billing_mode, billing_setting.billing_expr, billing_setting.role_price
 type BillingSetting struct {
 	BillingMode map[string]string `json:"billing_mode"`
 	BillingExpr map[string]string `json:"billing_expr"`
+	// RolePrice 按秒计费时按请求 content.role 区分的单价（美元/秒）：model -> role -> price。
+	// role 为空（文生音频）使用 ModelPrice；未配置的 role 回退 ModelPrice。
+	RolePrice map[string]map[string]float64 `json:"role_price"`
 }
 
 var billingSetting = BillingSetting{
 	BillingMode: make(map[string]string),
 	BillingExpr: make(map[string]string),
+	RolePrice:   make(map[string]map[string]float64),
 }
 
 func init() {
@@ -53,6 +58,11 @@ func GetBillingModeCopy() map[string]string {
 
 func GetBillingExprCopy() map[string]string {
 	return lo.Assign(billingSetting.BillingExpr)
+}
+
+// GetPerSecondRolePrices 返回模型按 role 区分的按秒单价（只读，调用方不得修改）
+func GetPerSecondRolePrices(model string) map[string]float64 {
+	return billingSetting.RolePrice[model]
 }
 
 func GetPricingSyncData(base map[string]any) map[string]any {

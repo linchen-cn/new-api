@@ -37,7 +37,11 @@ export type ModelPricingFormValues = z.infer<
   ReturnType<typeof createModelPricingSchema>
 >
 
-export type PricingMode = 'per-token' | 'per-request' | 'tiered_expr'
+export type PricingMode =
+  | 'per-token'
+  | 'per-request'
+  | 'per_second'
+  | 'tiered_expr'
 
 export type LaneKey =
   | 'completion'
@@ -60,6 +64,7 @@ export type ModelRatioData = {
   billingMode?: PricingMode
   billingExpr?: string
   requestRuleExpr?: string
+  rolePrices?: Record<string, string>
 }
 
 export type PreviewRow = {
@@ -142,6 +147,24 @@ export const laneConfigs: Array<{
   },
 ]
 
+export const rolePriceConfigs: Array<{
+  key: string
+  labelKey: string
+}> = [
+  {
+    key: 'dubbing_video',
+    labelKey: 'Video re-dubbing (dubbing_video)',
+  },
+  {
+    key: 'reference_video',
+    labelKey: 'Video voice-over (reference_video)',
+  },
+  {
+    key: 'separate_audio',
+    labelKey: 'Audio separation (separate_audio)',
+  },
+]
+
 export function hasValue(value: unknown): boolean {
   return (
     value !== '' && value !== null && value !== undefined && value !== false
@@ -213,6 +236,7 @@ export function buildPreviewRows(
   promptPrice: string,
   lanePrices: Record<LaneKey, string>,
   laneEnabled: Record<LaneKey, boolean>,
+  rolePrices: Record<string, string>,
   t: (key: string) => string
 ): PreviewRow[] {
   if (mode === 'tiered_expr') {
@@ -226,6 +250,27 @@ export function buildPreviewRows(
         multiline: true,
       },
     ]
+  }
+
+  if (mode === 'per_second') {
+    const rows: PreviewRow[] = [
+      { key: 'mode', label: 'BillingMode', value: 'per_second' },
+      {
+        key: 'price',
+        label: 'ModelPrice',
+        value: values.price ? `$${values.price} / ${t('second')}` : t('Empty'),
+      },
+    ]
+    rolePriceConfigs.forEach(({ key, labelKey }) => {
+      const value = rolePrices[key]
+      if (!value) return
+      rows.push({
+        key: `role-${key}`,
+        label: t(labelKey),
+        value: `$${value} / ${t('second')}`,
+      })
+    })
+    return rows
   }
 
   if (mode === 'per-request') {

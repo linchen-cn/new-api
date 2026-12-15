@@ -15,6 +15,7 @@ import (
 	"github.com/QuantumNous/new-api/pkg/billingexpr"
 	perfmetrics "github.com/QuantumNous/new-api/pkg/perf_metrics"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
+	"github.com/QuantumNous/new-api/setting/billing_setting"
 	"github.com/QuantumNous/new-api/setting/ratio_setting"
 	"github.com/QuantumNous/new-api/types"
 
@@ -324,6 +325,10 @@ func PostAudioConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, u
 	if tieredOk {
 		quota = tieredQuota
 	}
+	perSecondApplied, perSecondQuota, billedSeconds, durationMs := TryPerSecondSettle(relayInfo, usage)
+	if perSecondApplied {
+		quota = perSecondQuota
+	}
 
 	totalTokens := usage.TotalTokens
 	var logContent string
@@ -333,9 +338,17 @@ func PostAudioConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, u
 	} else {
 		logContent = fmt.Sprintf("模型价格 %.2f，分组倍率 %.2f", modelPrice, groupRatio)
 	}
+	if perSecondApplied {
+		if billedSeconds > 0 {
+			logContent = fmt.Sprintf("按秒计费 %d 秒 × $%g/秒，分组倍率 %g", billedSeconds, relayInfo.PriceData.EffectiveSecondPrice(), groupRatio)
+		} else {
+			logContent = "上游未返回时长信息，按 0 秒计费"
+		}
+	}
 
 	// record all the consume log even if quota is 0
-	if totalTokens == 0 {
+	// 按秒计费时可能 0 token 但有时长，仍需正常扣费
+	if totalTokens == 0 && !(perSecondApplied && billedSeconds > 0) {
 		// in this case, must be some error happened
 		// we cannot just return, because we may have to return the pre-consumed quota
 		quota = 0
@@ -359,6 +372,12 @@ func PostAudioConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, u
 		completionRatio.InexactFloat64(), audioRatio.InexactFloat64(), audioCompletionRatio.InexactFloat64(), modelPrice, relayInfo.PriceData.GroupRatioInfo.GroupSpecialRatio)
 	if tieredResult != nil {
 		InjectTieredBillingInfo(other, relayInfo, tieredResult)
+	}
+	if perSecondApplied {
+		other["billing_mode"] = billing_setting.BillingModePerSecond
+		other["duration_ms"] = durationMs
+		other["billed_seconds"] = billedSeconds
+		other["price_per_second"] = relayInfo.PriceData.EffectiveSecondPrice()
 	}
 	model.RecordConsumeLog(ctx, relayInfo.UserId, model.RecordConsumeLogParams{
 		ChannelId:        relayInfo.ChannelId,

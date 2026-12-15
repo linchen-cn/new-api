@@ -151,6 +151,7 @@ function BillingBreakdown(props: {
   const isPerCall = isPerCallBilling(other.model_price)
   const isClaude = other.claude === true
   const isTieredExpr = other.billing_mode === 'tiered_expr'
+  const isPerSecond = other.billing_mode === 'per_second'
   const tieredSummary = getTieredBillingSummary(other)
 
   const rows: Array<{ label: string; value: string }> = []
@@ -180,6 +181,26 @@ function BillingBreakdown(props: {
       rows.push({
         label: t('Matched Tier'),
         value: t('No matching results'),
+      })
+    }
+  } else if (isPerSecond) {
+    rows.push({ label: t('Billing Mode'), value: t('Per second') })
+    if (other.duration_ms != null) {
+      rows.push({
+        label: t('Media Duration'),
+        value: `${other.duration_ms} ms`,
+      })
+    }
+    if (other.billed_seconds != null) {
+      rows.push({
+        label: t('Billed Seconds'),
+        value: `${other.billed_seconds} s`,
+      })
+    }
+    if (other.price_per_second != null) {
+      rows.push({
+        label: t('Price per second'),
+        value: `${fmtPrice(other.price_per_second)}/s`,
       })
     }
   } else if (isPerCall) {
@@ -216,7 +237,7 @@ function BillingBreakdown(props: {
     })
   }
 
-  if (!isTieredExpr && isClaude && hasAnyCacheTokens(other)) {
+  if (!isTieredExpr && !isPerSecond && isClaude && hasAnyCacheTokens(other)) {
     if (other.cache_ratio != null && other.cache_ratio !== 1) {
       rows.push({
         label: t('Cache Read'),
@@ -252,7 +273,7 @@ function BillingBreakdown(props: {
     }
   }
 
-  if (!isTieredExpr) {
+  if (!isTieredExpr && !isPerSecond) {
     if (other.audio_ratio != null && other.audio_ratio !== 1) {
       rows.push({
         label: t('Audio input'),

@@ -240,6 +240,9 @@ type Usage struct {
 
 	// OpenRouter Params
 	Cost any `json:"cost,omitempty"`
+
+	// 音视频时长（毫秒），按秒计费时取该字段向上取整到秒
+	DurationMs *float64 `json:"duration_ms,omitempty"`
 }
 
 type OpenAIVideoResponse struct {

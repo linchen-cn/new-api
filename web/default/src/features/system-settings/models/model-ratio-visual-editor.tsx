@@ -73,6 +73,7 @@ type ModelRatioVisualEditorProps = {
   savedAudioCompletionRatio: string
   savedBillingMode: string
   savedBillingExpr: string
+  savedRolePrice: string
   modelPrice: string
   modelRatio: string
   cacheRatio: string
@@ -83,6 +84,7 @@ type ModelRatioVisualEditorProps = {
   audioCompletionRatio: string
   billingMode: string
   billingExpr: string
+  rolePrice: string
   onChange: (field: string, value: string) => void
   onSave: () => void | Promise<void>
   isSaving: boolean
@@ -109,6 +111,7 @@ const ModelRatioVisualEditorComponent = forwardRef<
     savedAudioCompletionRatio,
     savedBillingMode,
     savedBillingExpr,
+    savedRolePrice,
     modelPrice,
     modelRatio,
     cacheRatio,
@@ -119,6 +122,7 @@ const ModelRatioVisualEditorComponent = forwardRef<
     audioCompletionRatio,
     billingMode,
     billingExpr,
+    rolePrice,
     onChange,
     onSave,
     isSaving,
@@ -190,6 +194,7 @@ const ModelRatioVisualEditorComponent = forwardRef<
       audioCompletionRatio: savedAudioCompletionRatio,
       billingMode: savedBillingMode,
       billingExpr: savedBillingExpr,
+      rolePrice: savedRolePrice,
     })
     const draftRows = buildModelSnapshots({
       modelPrice,
@@ -202,6 +207,7 @@ const ModelRatioVisualEditorComponent = forwardRef<
       audioCompletionRatio,
       billingMode,
       billingExpr,
+      rolePrice,
     })
 
     const savedByName = new Map(savedRows.map((row) => [row.name, row]))
@@ -238,6 +244,7 @@ const ModelRatioVisualEditorComponent = forwardRef<
     savedAudioCompletionRatio,
     savedBillingMode,
     savedBillingExpr,
+    savedRolePrice,
     modelPrice,
     modelRatio,
     cacheRatio,
@@ -248,6 +255,7 @@ const ModelRatioVisualEditorComponent = forwardRef<
     audioCompletionRatio,
     billingMode,
     billingExpr,
+    rolePrice,
   ])
 
   const modeCounts = useMemo(
@@ -256,6 +264,7 @@ const ModelRatioVisualEditorComponent = forwardRef<
         (acc, model) => {
           const mode =
             model.billingMode === 'per-request' ||
+            model.billingMode === 'per_second' ||
             model.billingMode === 'tiered_expr'
               ? model.billingMode
               : 'per-token'
@@ -265,8 +274,12 @@ const ModelRatioVisualEditorComponent = forwardRef<
         {
           'per-token': 0,
           'per-request': 0,
+          per_second: 0,
           tiered_expr: 0,
-        } as Record<'per-token' | 'per-request' | 'tiered_expr', number>
+        } as Record<
+          'per-token' | 'per-request' | 'per_second' | 'tiered_expr',
+          number
+        >
       ),
     [models]
   )
@@ -287,11 +300,14 @@ const ModelRatioVisualEditorComponent = forwardRef<
         billingMode:
           editableModel.billingMode === 'tiered_expr'
             ? 'tiered_expr'
-            : editableModel.price && editableModel.price !== ''
-              ? 'per-request'
-              : 'per-token',
+            : editableModel.billingMode === 'per_second'
+              ? 'per_second'
+              : editableModel.price && editableModel.price !== ''
+                ? 'per-request'
+                : 'per-token',
         billingExpr: editableModel.billingExpr,
         requestRuleExpr: editableModel.requestRuleExpr,
+        rolePrices: editableModel.rolePrices,
       })
       setEditorOpen(true)
       if (isMobile) setSheetOpen(true)
@@ -362,6 +378,9 @@ const ModelRatioVisualEditorComponent = forwardRef<
         billingExpr,
         { fallback: {}, silent: true }
       )
+      const rolePriceMap = safeJsonParse<
+        Record<string, Record<string, number>>
+      >(rolePrice, { fallback: {}, silent: true })
 
       delete priceMap[name]
       delete ratioMap[name]
@@ -373,6 +392,7 @@ const ModelRatioVisualEditorComponent = forwardRef<
       delete audioCompletionMap[name]
       delete billingModeMap[name]
       delete billingExprMap[name]
+      delete rolePriceMap[name]
 
       onChange('ModelPrice', JSON.stringify(priceMap, null, 2))
       onChange('ModelRatio', JSON.stringify(ratioMap, null, 2))
@@ -393,6 +413,10 @@ const ModelRatioVisualEditorComponent = forwardRef<
         'billing_setting.billing_expr',
         JSON.stringify(billingExprMap, null, 2)
       )
+      onChange(
+        'billing_setting.role_price',
+        JSON.stringify(rolePriceMap, null, 2)
+      )
 
       if (editData?.name === name) {
         setEditData(null)
@@ -411,6 +435,7 @@ const ModelRatioVisualEditorComponent = forwardRef<
       audioCompletionRatio,
       billingMode,
       billingExpr,
+      rolePrice,
       onChange,
       editData,
     ]
@@ -491,6 +516,9 @@ const ModelRatioVisualEditorComponent = forwardRef<
         billingExpr,
         { fallback: {}, silent: true }
       )
+      const rolePriceMap = safeJsonParse<
+        Record<string, Record<string, number>>
+      >(rolePrice, { fallback: {}, silent: true })
 
       const setIfPresent = (
         target: Record<string, number>,
@@ -513,6 +541,7 @@ const ModelRatioVisualEditorComponent = forwardRef<
         delete audioCompletionMap[name]
         delete billingModeMap[name]
         delete billingExprMap[name]
+        delete rolePriceMap[name]
 
         if (data.billingMode === 'tiered_expr') {
           const combined = combineBillingExpr(
@@ -535,6 +564,16 @@ const ModelRatioVisualEditorComponent = forwardRef<
           setIfPresent(imageMap, name, data.imageRatio)
           setIfPresent(audioMap, name, data.audioRatio)
           setIfPresent(audioCompletionMap, name, data.audioCompletionRatio)
+        } else if (data.billingMode === 'per_second') {
+          billingModeMap[name] = 'per_second'
+          setIfPresent(priceMap, name, data.price)
+          const roleMap: Record<string, number> = {}
+          Object.entries(data.rolePrices ?? {}).forEach(([role, value]) => {
+            if (value === '') return
+            const parsed = Number.parseFloat(value)
+            if (Number.isFinite(parsed) && parsed >= 0) roleMap[role] = parsed
+          })
+          if (Object.keys(roleMap).length > 0) rolePriceMap[name] = roleMap
         } else if (data.price && data.price !== '') {
           setIfPresent(priceMap, name, data.price)
         } else {
@@ -567,6 +606,10 @@ const ModelRatioVisualEditorComponent = forwardRef<
         'billing_setting.billing_expr',
         JSON.stringify(billingExprMap, null, 2)
       )
+      onChange(
+        'billing_setting.role_price',
+        JSON.stringify(rolePriceMap, null, 2)
+      )
     },
     [
       modelPrice,
@@ -579,6 +622,7 @@ const ModelRatioVisualEditorComponent = forwardRef<
       audioCompletionRatio,
       billingMode,
       billingExpr,
+      rolePrice,
       onChange,
     ]
   )
@@ -646,6 +690,11 @@ const ModelRatioVisualEditorComponent = forwardRef<
                     label: 'Per-request',
                     value: 'per-request',
                     count: modeCounts['per-request'],
+                  },
+                  {
+                    label: 'Per second',
+                    value: 'per_second',
+                    count: modeCounts.per_second,
                   },
                   {
                     label: 'Expression',
@@ -788,6 +837,8 @@ export const ModelRatioVisualEditor = memo(
       prevProps.audioCompletionRatio === nextProps.audioCompletionRatio &&
       prevProps.billingMode === nextProps.billingMode &&
       prevProps.billingExpr === nextProps.billingExpr &&
+      prevProps.savedRolePrice === nextProps.savedRolePrice &&
+      prevProps.rolePrice === nextProps.rolePrice &&
       prevProps.onChange === nextProps.onChange &&
       prevProps.onSave === nextProps.onSave &&
       prevProps.isSaving === nextProps.isSaving

@@ -31,6 +31,7 @@ export type ModelPricingSnapshotInput = {
   audioCompletionRatio: string
   billingMode: string
   billingExpr: string
+  rolePrice: string
 }
 
 export type ModelPricingSnapshot = {
@@ -46,6 +47,7 @@ export type ModelPricingSnapshot = {
   billingMode?: string
   billingExpr?: string
   requestRuleExpr?: string
+  rolePrices?: Record<string, string>
   hasConflict: boolean
 }
 
@@ -75,6 +77,7 @@ const ratioToPrice = (ratio?: string, denominator?: string) => {
 
 export const getModeLabel = (mode?: string) => {
   if (mode === 'per-request') return 'Per-request'
+  if (mode === 'per_second') return 'Per second'
   if (mode === 'tiered_expr') return 'Expression'
   return 'Per-token'
 }
@@ -83,6 +86,7 @@ export const getModeVariant = (
   mode?: string
 ): 'warning' | 'info' | 'success' => {
   if (mode === 'per-request') return 'warning'
+  if (mode === 'per_second') return 'warning'
   if (mode === 'tiered_expr') return 'info'
   return 'success'
 }
@@ -104,6 +108,9 @@ export const getPriceSummary = (
 ) => {
   if (row.billingMode === 'tiered_expr') {
     return getExpressionSummary(row, t)
+  }
+  if (row.billingMode === 'per_second') {
+    return row.price ? `$${row.price} / ${t('second')}` : t('Unset price')
   }
   if (row.billingMode === 'per-request') {
     return row.price ? `$${row.price} / ${t('request')}` : t('Unset price')
@@ -134,6 +141,9 @@ export const getPriceDetail = (
     return row.requestRuleExpr
       ? t('Includes request rules')
       : t('Expression based')
+  }
+  if (row.billingMode === 'per_second') {
+    return t('Billed per second of duration')
   }
   if (row.billingMode === 'per-request') {
     return t('Fixed request price')
@@ -167,6 +177,7 @@ export const buildModelSnapshots = ({
   audioCompletionRatio,
   billingMode,
   billingExpr,
+  rolePrice,
 }: ModelPricingSnapshotInput): ModelPricingSnapshot[] => {
   const priceMap = safeJsonParse<Record<string, number>>(modelPrice, {
     fallback: {},
@@ -208,6 +219,10 @@ export const buildModelSnapshots = ({
     fallback: {},
     context: 'billing expression',
   })
+  const rolePriceMap = safeJsonParse<Record<string, Record<string, number>>>(
+    rolePrice,
+    { fallback: {}, context: 'role prices' }
+  )
 
   const modelNames = new Set([
     ...Object.keys(priceMap),
@@ -220,6 +235,7 @@ export const buildModelSnapshots = ({
     ...Object.keys(audioCompletionMap),
     ...Object.keys(billingModeMap),
     ...Object.keys(billingExprMap),
+    ...Object.keys(rolePriceMap),
   ])
 
   return Array.from(modelNames).map((name) => {
@@ -231,8 +247,19 @@ export const buildModelSnapshots = ({
     const image = imageMap[name]?.toString() || ''
     const audio = audioMap[name]?.toString() || ''
     const audioCompletion = audioCompletionMap[name]?.toString() || ''
+    const rolePriceEntries = rolePriceMap[name]
+    const rolePrices = rolePriceEntries
+      ? Object.fromEntries(
+          Object.entries(rolePriceEntries).map(([role, value]) => [
+            role,
+            String(value),
+          ])
+        )
+      : undefined
 
     const modeForModel = billingModeMap[name]
+    let snapshotMode = price !== '' ? 'per-request' : 'per-token'
+    if (modeForModel === 'per_second') snapshotMode = 'per_second'
     if (modeForModel === 'tiered_expr') {
       const fullExpr = billingExprMap[name] || ''
       const { billingExpr: pureExpr, requestRuleExpr } =
@@ -250,6 +277,7 @@ export const buildModelSnapshots = ({
         imageRatio: image,
         audioRatio: audio,
         audioCompletionRatio: audioCompletion,
+        rolePrices,
         hasConflict: false,
       }
     }
@@ -264,8 +292,10 @@ export const buildModelSnapshots = ({
       imageRatio: image,
       audioRatio: audio,
       audioCompletionRatio: audioCompletion,
-      billingMode: price !== '' ? 'per-request' : 'per-token',
+      rolePrices,
+      billingMode: snapshotMode,
       hasConflict:
+        modeForModel !== 'per_second' &&
         price !== '' &&
         (ratio !== '' ||
           completion !== '' ||
@@ -292,5 +322,6 @@ export const getSnapshotSignature = (snapshot?: ModelPricingSnapshot) => {
     billingMode: snapshot.billingMode || 'per-token',
     billingExpr: snapshot.billingExpr || '',
     requestRuleExpr: snapshot.requestRuleExpr || '',
+    rolePrices: Object.entries(snapshot.rolePrices ?? {}).sort(),
   })
 }

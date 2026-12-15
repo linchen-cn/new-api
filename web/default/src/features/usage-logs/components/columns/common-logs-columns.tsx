@@ -150,6 +150,7 @@ function buildDetailSegments(
     return showUnit ? `${text}/M` : text
   }
   const isTieredExpr = other.billing_mode === 'tiered_expr'
+  const isPerSecond = other.billing_mode === 'per_second'
   const tieredSummary = getTieredBillingSummary(other)
   if (isTieredExpr) {
     if (tieredSummary) {
@@ -205,7 +206,19 @@ function buildDetailSegments(
     }
   } else {
     const isPerCall = isPerCallBilling(other.model_price)
-    if (isPerCall) {
+    if (isPerSecond) {
+      const priceText =
+        other.price_per_second != null
+          ? ` · ${formatBillingCurrencyFromUSD(other.price_per_second, priceOpts)}/s`
+          : ''
+      segments.push({ text: `${t('Per second')}${priceText}` })
+      if (other.billed_seconds != null) {
+        segments.push({
+          text: `${t('Billed Seconds')}: ${other.billed_seconds}`,
+          muted: true,
+        })
+      }
+    } else if (isPerCall) {
       segments.push({
         text: `${t('Per-call')} · ${formatBillingCurrencyFromUSD(other.model_price!, priceOpts)}`,
       })

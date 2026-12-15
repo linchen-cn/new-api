@@ -35,6 +35,9 @@ func modelPriceNotConfiguredError(modelName string, userId int) error {
 // https://docs.claude.com/en/docs/build-with-claude/prompt-caching#1-hour-cache-duration
 const claudeCacheCreation1hMultiplier = 6 / 3.75
 
+// 按秒计费请求时无法得知实际时长，按固定估算秒数预扣，结算时多退少补
+const perSecondPreConsumeSeconds = 10
+
 // HandleGroupRatio checks for "auto_group" in the context and updates the group ratio and relayInfo.UsingGroup if present
 func HandleGroupRatio(ctx *gin.Context, relayInfo *relaycommon.RelayInfo) types.GroupRatioInfo {
 	groupRatioInfo := types.GroupRatioInfo{
@@ -72,6 +75,31 @@ func ModelPriceHelper(c *gin.Context, info *relaycommon.RelayInfo, promptTokens 
 	// Check if this model uses tiered_expr billing
 	if billing_setting.GetBillingMode(info.OriginModelName) == billing_setting.BillingModeTieredExpr {
 		return modelPriceHelperTiered(c, info, promptTokens, meta, groupRatioInfo)
+	}
+
+	// 按秒计费：单价为美元/秒，预扣按固定估算秒数，结算时按上游返回的时长多退少补
+	if billing_setting.GetBillingMode(info.OriginModelName) == billing_setting.BillingModePerSecond {
+		if !usePrice {
+			return types.PriceData{}, modelPriceNotConfiguredError(info.OriginModelName, info.UserId)
+		}
+		preConsumedQuota := int(modelPrice * perSecondPreConsumeSeconds * common.QuotaPerUnit * groupRatioInfo.GroupRatio)
+		freeModel := false
+		if !operation_setting.GetQuotaSetting().EnableFreeModelPreConsume {
+			if groupRatioInfo.GroupRatio == 0 || modelPrice == 0 {
+				preConsumedQuota = 0
+				freeModel = true
+			}
+		}
+		priceData := types.PriceData{
+			FreeModel:         freeModel,
+			ModelPrice:        modelPrice,
+			UseSecondPrice:    true,
+			SecondRolePrices:  billing_setting.GetPerSecondRolePrices(info.OriginModelName),
+			GroupRatioInfo:    groupRatioInfo,
+			QuotaToPreConsume: preConsumedQuota,
+		}
+		info.PriceData = priceData
+		return priceData, nil
 	}
 
 	var preConsumedQuota int

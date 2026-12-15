@@ -71,6 +71,7 @@ import {
   laneConfigs,
   numericDraftRegex,
   ratioFieldByLane,
+  rolePriceConfigs,
   toNumberOrNull,
   type LaneKey,
   type ModelPricingFormValues,
@@ -153,6 +154,7 @@ export const ModelPricingEditorPanel = forwardRef<
   })
   const [billingExpr, setBillingExpr] = useState('')
   const [requestRuleExpr, setRequestRuleExpr] = useState('')
+  const [rolePrices, setRolePrices] = useState<Record<string, string>>({})
   const isEditMode = !!editData
 
   const form = useForm<ModelPricingFormValues>({
@@ -188,12 +190,15 @@ export const ModelPricingEditorPanel = forwardRef<
       setPricingMode(
         editData.billingMode === 'tiered_expr'
           ? 'tiered_expr'
-          : editData.price
-            ? 'per-request'
-            : 'per-token'
+          : editData.billingMode === 'per_second'
+            ? 'per_second'
+            : editData.price
+              ? 'per-request'
+              : 'per-token'
       )
       setBillingExpr(editData.billingExpr || '')
       setRequestRuleExpr(editData.requestRuleExpr || '')
+      setRolePrices({ ...editData.rolePrices })
     } else {
       form.reset({
         name: '',
@@ -209,6 +214,7 @@ export const ModelPricingEditorPanel = forwardRef<
       setPricingMode('per-token')
       setBillingExpr('')
       setRequestRuleExpr('')
+      setRolePrices({})
     }
 
     setPromptPrice(nextLaneState.promptPrice)
@@ -347,6 +353,7 @@ export const ModelPricingEditorPanel = forwardRef<
         promptPrice,
         lanePrices,
         laneEnabled,
+        rolePrices,
         t
       ),
     [
@@ -356,6 +363,7 @@ export const ModelPricingEditorPanel = forwardRef<
       pricingMode,
       promptPrice,
       requestRuleExpr,
+      rolePrices,
       t,
       watchedValues,
     ]
@@ -454,9 +462,13 @@ export const ModelPricingEditorPanel = forwardRef<
         data.requestRuleExpr = requestRuleExpr
       }
 
+      if (pricingMode === 'per_second') {
+        data.rolePrices = rolePrices
+      }
+
       return data
     },
-    [billingExpr, pricingMode, requestRuleExpr]
+    [billingExpr, pricingMode, requestRuleExpr, rolePrices]
   )
 
   useImperativeHandle(
@@ -540,12 +552,15 @@ export const ModelPricingEditorPanel = forwardRef<
                   onValueChange={handleModeChange}
                   className='gap-4'
                 >
-                  <TabsList className='grid w-full grid-cols-3'>
+                  <TabsList className='grid w-full grid-cols-4'>
                     <TabsTrigger value='per-token'>
                       {t('Per-token')}
                     </TabsTrigger>
                     <TabsTrigger value='per-request'>
                       {t('Per-request')}
+                    </TabsTrigger>
+                    <TabsTrigger value='per_second'>
+                      {t('Per second')}
                     </TabsTrigger>
                     <TabsTrigger value='tiered_expr'>
                       {t('Expression')}
@@ -632,6 +647,82 @@ export const ModelPricingEditorPanel = forwardRef<
                           </FormItem>
                         )}
                       />
+                    </FieldGroup>
+                  </TabsContent>
+
+                  <TabsContent value='per_second' className='pt-0'>
+                    <FieldGroup className='gap-5'>
+                      <FormField
+                        control={form.control}
+                        name='price'
+                        render={({ field }) => (
+                          <FormItem className='contents'>
+                            <Field>
+                              <FieldLabel>
+                                {t('Price per second (USD)')}
+                              </FieldLabel>
+                              <FormControl>
+                                <InputGroup>
+                                  <InputGroupAddon>$</InputGroupAddon>
+                                  <InputGroupInput
+                                    inputMode='decimal'
+                                    placeholder='0.5'
+                                    {...field}
+                                    onChange={(event) => {
+                                      const value = event.target.value
+                                      if (numericDraftRegex.test(value)) {
+                                        field.onChange(value)
+                                      }
+                                    }}
+                                  />
+                                  <InputGroupAddon align='inline-end'>
+                                    {t('per second')}
+                                  </InputGroupAddon>
+                                </InputGroup>
+                              </FormControl>
+                              <FieldDescription>
+                                {t(
+                                  'Billed by the duration_ms returned by the upstream, rounded up to whole seconds.'
+                                )}
+                              </FieldDescription>
+                              <FormMessage />
+                            </Field>
+                          </FormItem>
+                        )}
+                      />
+
+                      <FieldGroup className='gap-3'>
+                        <FieldDescription>
+                          {t(
+                            'Optional per-role prices. Leave empty to use the default price.'
+                          )}
+                        </FieldDescription>
+                        {rolePriceConfigs.map((role) => (
+                          <Field key={role.key}>
+                            <FieldLabel>{t(role.labelKey)}</FieldLabel>
+                            <InputGroup>
+                              <InputGroupAddon>$</InputGroupAddon>
+                              <InputGroupInput
+                                inputMode='decimal'
+                                placeholder='0.5'
+                                value={rolePrices[role.key] ?? ''}
+                                onChange={(event) => {
+                                  const value = event.target.value
+                                  if (numericDraftRegex.test(value)) {
+                                    setRolePrices((prev) => ({
+                                      ...prev,
+                                      [role.key]: value,
+                                    }))
+                                  }
+                                }}
+                              />
+                              <InputGroupAddon align='inline-end'>
+                                {t('per second')}
+                              </InputGroupAddon>
+                            </InputGroup>
+                          </Field>
+                        ))}
+                      </FieldGroup>
                     </FieldGroup>
                   </TabsContent>
 

@@ -22,9 +22,20 @@ type PriceData struct {
 	AudioCompletionRatio float64
 	OtherRatios          map[string]float64
 	UsePrice             bool
+	UseSecondPrice       bool // 按秒计费：ModelPrice 为美元/秒单价
+	SecondRolePrices     map[string]float64 // 按秒计费时按 content.role 区分的单价快照（role -> 美元/秒）
+	SecondPriceRole      string             // 适配器识别出的计费 role，空串表示默认（文生音频）
 	Quota                int // 按次计费的最终额度（MJ / Task）
 	QuotaToPreConsume    int // 按量计费的预消耗额度
 	GroupRatioInfo       GroupRatioInfo
+}
+
+// EffectiveSecondPrice 返回按秒计费实际使用的单价：role 配置了价格时用 role 价，否则回退默认单价
+func (p *PriceData) EffectiveSecondPrice() float64 {
+	if rolePrice, ok := p.SecondRolePrices[p.SecondPriceRole]; ok {
+		return rolePrice
+	}
+	return p.ModelPrice
 }
 
 func (p *PriceData) AddOtherRatio(key string, ratio float64) {

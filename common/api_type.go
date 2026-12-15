@@ -85,6 +85,8 @@ func ChannelType2APIType(channelType int) (int, bool) {
 		apiType = constant.APITypeDoubaoTTS
 	case constant.ChannelTypeVolcMusic:
 		apiType = constant.APITypeVolcMusic
+	case constant.ChannelTypeArkAudio:
+		apiType = constant.APITypeArkAudio
 	}
 	if apiType == -1 {
 		return constant.APITypeOpenAI, false

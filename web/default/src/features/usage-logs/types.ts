@@ -163,6 +163,12 @@ export interface LogOtherData {
   billing_mode?: string
   expr_b64?: string
   matched_tier?: string
+  // Per-second billing fields, set by backend when billing_mode === 'per_second'.
+  // duration_ms is the upstream-reported media duration in milliseconds;
+  // billed_seconds is that duration rounded up to whole seconds.
+  duration_ms?: number
+  billed_seconds?: number
+  price_per_second?: number
   reasoning_effort?: string
   image?: boolean
   image_ratio?: number

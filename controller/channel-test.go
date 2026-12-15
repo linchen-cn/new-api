@@ -52,6 +52,9 @@ func normalizeChannelTestEndpoint(channel *model.Channel, modelName, endpointTyp
 	if channel != nil && channel.Type == constant.ChannelTypeCodex {
 		return string(constant.EndpointTypeOpenAIResponse)
 	}
+	if channel != nil && channel.Type == constant.ChannelTypeArkAudio {
+		return string(constant.EndpointTypeAudioSpeech)
+	}
 	return normalized
 }
 
@@ -202,6 +205,8 @@ func testChannel(ctx context.Context, channel *model.Channel, testUserID int, te
 			relayFormat = types.RelayFormatRerank
 		case constant.EndpointTypeImageGeneration:
 			relayFormat = types.RelayFormatOpenAIImage
+		case constant.EndpointTypeAudioSpeech:
+			relayFormat = types.RelayFormatOpenAIAudio
 		case constant.EndpointTypeEmbeddings:
 			relayFormat = types.RelayFormatEmbedding
 		default:
@@ -306,8 +311,24 @@ func testChannel(ctx context.Context, channel *model.Channel, testUserID int, te
 	adaptor.Init(info)
 
 	var convertedRequest any
+	var audioRequestBody []byte
 	// 根据 RelayMode 选择正确的转换函数
 	switch info.RelayMode {
+	case relayconstant.RelayModeAudioSpeech:
+		// 音频生成请求 - ConvertAudioRequest 返回已序列化的请求体
+		if audioReq, ok := request.(*dto.AudioRequest); ok {
+			var audioReader io.Reader
+			audioReader, err = adaptor.ConvertAudioRequest(c, info, *audioReq)
+			if err == nil && audioReader != nil {
+				audioRequestBody, err = io.ReadAll(audioReader)
+			}
+		} else {
+			return testResult{
+				context:     c,
+				localErr:    errors.New("invalid audio request type"),
+				newAPIError: types.NewError(errors.New("invalid audio request type"), types.ErrorCodeConvertRequestFailed),
+			}
+		}
 	case relayconstant.RelayModeEmbeddings:
 		// Embedding 请求 - request 已经是正确的类型
 		if embeddingReq, ok := request.(*dto.EmbeddingRequest); ok {
@@ -391,7 +412,12 @@ func testChannel(ctx context.Context, channel *model.Channel, testUserID int, te
 			newAPIError: types.NewError(err, types.ErrorCodeConvertRequestFailed),
 		}
 	}
-	jsonData, err := common.Marshal(convertedRequest)
+	var jsonData []byte
+	if audioRequestBody != nil {
+		jsonData = audioRequestBody
+	} else {
+		jsonData, err = common.Marshal(convertedRequest)
+	}
 	if err != nil {
 		return testResult{
 			context:     c,
@@ -538,6 +564,11 @@ func settleTestQuota(info *relaycommon.RelayInfo, priceData types.PriceData, usa
 		usedVars := billingexpr.UsedVars(info.TieredBillingSnapshot.ExprString)
 		if ok, quota, result := service.TryTieredSettle(info, service.BuildTieredTokenParams(usage, isClaudeUsageSemantic, usedVars)); ok {
 			return quota, result
+		}
+	}
+	if info != nil {
+		if applied, perSecondQuota, _, _ := service.TryPerSecondSettle(info, usage); applied {
+			return perSecondQuota, nil
 		}
 	}
 
@@ -712,6 +743,13 @@ func buildTestRequest(model string, endpointType string, channel *model.Channel,
 				Prompt: "a cute cat",
 				N:      lo.ToPtr(uint(1)),
 				Size:   "1024x1024",
+			}
+		case constant.EndpointTypeAudioSpeech:
+			// 返回 AudioRequest
+			return &dto.AudioRequest{
+				Model: model,
+				Input: "hello",
+				Voice: "alloy",
 			}
 		case constant.EndpointTypeJinaRerank:
 			// 返回 RerankRequest

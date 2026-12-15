@@ -80,6 +80,7 @@ export function getChannelTypeIcon(type: number): string {
     35: 'Minimax', // MiniMax
     45: 'Volcengine', // VolcEngine
     63: 'Volcengine', // VolcEngine Coding Plan
+    64: 'Volcengine', // ArkAudio
 
     // Other AI providers
     4: 'Ollama', // Ollama

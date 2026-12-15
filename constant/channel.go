@@ -61,6 +61,7 @@ const (
 	ChannelTypeDoubaoTTS            = 61
 	ChannelTypeVolcMusic            = 62
 	ChannelTypeVolcEngineCodingPlan = 63
+	ChannelTypeArkAudio             = 64
 	ChannelTypeDummy                // this one is only for count, do not add any channel after this
 
 )
@@ -130,6 +131,7 @@ var ChannelBaseURLs = []string{
 	"https://openspeech.bytedance.com",          //61
 	"https://open.volcengineapi.com",            //62
 	"https://ark.cn-beijing.volces.com/api/coding/v3", //63
+	"https://ark.cn-beijing.volces.com",               //64
 }
 
 var ChannelTypeNames = map[int]string{
@@ -193,6 +195,7 @@ var ChannelTypeNames = map[int]string{
 	ChannelTypeDoubaoTTS:            "DoubaoTTS",
 	ChannelTypeVolcMusic:            "VolcMusic",
 	ChannelTypeVolcEngineCodingPlan: "VolcEngineCodingPlan",
+	ChannelTypeArkAudio:             "ArkAudio",
 }
 
 func GetChannelTypeName(channelType int) string {

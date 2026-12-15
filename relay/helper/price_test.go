@@ -10,6 +10,7 @@ import (
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/QuantumNous/new-api/setting/billing_setting"
 	"github.com/QuantumNous/new-api/setting/config"
+	"github.com/QuantumNous/new-api/setting/ratio_setting"
 	"github.com/QuantumNous/new-api/types"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
@@ -59,4 +60,48 @@ func TestModelPriceHelperTieredUsesPreloadedRequestInput(t *testing.T) {
 	require.Equal(t, "stream", info.TieredBillingSnapshot.EstimatedTier)
 	require.Equal(t, billing_setting.BillingModeTieredExpr, info.TieredBillingSnapshot.BillingMode)
 	require.Equal(t, common.QuotaPerUnit, info.TieredBillingSnapshot.QuotaPerUnit)
+}
+
+func TestModelPriceHelperPerSecondSnapshotsRolePrices(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	saved := map[string]string{}
+	require.NoError(t, config.GlobalConfig.SaveToDB(func(key, value string) error {
+		saved[key] = value
+		return nil
+	}))
+	savedModelPrice := ratio_setting.ModelPrice2JSONString()
+	t.Cleanup(func() {
+		require.NoError(t, config.GlobalConfig.LoadFromDB(saved))
+		require.NoError(t, ratio_setting.UpdateModelPriceByJSONString(savedModelPrice))
+	})
+
+	require.NoError(t, ratio_setting.UpdateModelPriceByJSONString(`{"second-role-test-model":0.1}`))
+	require.NoError(t, config.GlobalConfig.LoadFromDB(map[string]string{
+		"billing_setting.billing_mode": `{"second-role-test-model":"per_second"}`,
+		"billing_setting.role_price":   `{"second-role-test-model":{"dubbing_video":0.3,"separate_audio":0.2}}`,
+	}))
+
+	recorder := httptest.NewRecorder()
+	ctx, _ := gin.CreateTestContext(recorder)
+	req := httptest.NewRequest(http.MethodPost, "/v1/audio/speech", nil)
+	req.Body = nil
+	req.ContentLength = 0
+	req.Header.Set("Content-Type", "application/json")
+	ctx.Request = req
+	ctx.Set("group", "default")
+
+	info := &relaycommon.RelayInfo{
+		OriginModelName: "second-role-test-model",
+		UserGroup:       "default",
+		UsingGroup:      "default",
+	}
+
+	priceData, err := ModelPriceHelper(ctx, info, 10, &types.TokenCountMeta{})
+	require.NoError(t, err)
+	require.True(t, priceData.UseSecondPrice)
+	require.Equal(t, 0.1, priceData.ModelPrice)
+	require.Equal(t, map[string]float64{"dubbing_video": 0.3, "separate_audio": 0.2}, priceData.SecondRolePrices)
+	// 预扣仍按默认单价与固定估算秒数，结算时按 role 单价多退少补
+	require.Equal(t, int(0.1*10*common.QuotaPerUnit*priceData.GroupRatioInfo.GroupRatio), priceData.QuotaToPreConsume)
 }
