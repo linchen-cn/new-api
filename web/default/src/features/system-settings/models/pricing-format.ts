@@ -19,6 +19,7 @@ For commercial licensing, please contact support@quantumnous.com
 const DISPLAY_DECIMALS = 12
 const SNAP_DECIMALS = 8
 const SNAP_EPSILON = 1e-12
+const SNAP_RELATIVE_EPSILON = 1e-9
 
 function toNumberOrNull(value: unknown): number | null {
   if (
@@ -40,7 +41,12 @@ function roundToDecimals(value: number, decimals: number): number {
 }
 
 function snapFloatDrift(value: number): number {
-  const tolerance = Math.max(SNAP_EPSILON, Math.abs(value) * Number.EPSILON * 8)
+  // 绝对容差兜住极小值，相对容差吸收乘除往返产生的浮点漂移
+  // （例如 ratio*2 后出现的 0.016999999998 应还原为 0.017）
+  const tolerance = Math.max(
+    SNAP_EPSILON,
+    Math.abs(value) * SNAP_RELATIVE_EPSILON
+  )
 
   for (let decimals = 0; decimals <= SNAP_DECIMALS; decimals += 1) {
     const rounded = roundToDecimals(value, decimals)

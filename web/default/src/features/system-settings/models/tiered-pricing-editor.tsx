@@ -101,6 +101,24 @@ import {
 } from '@/features/pricing/lib/tier-expr'
 
 const PRICE_SUFFIX = '$/1M tokens'
+
+// A rule group counts as "started" when the user filled any of its fields;
+// such groups must be complete before saving, otherwise they would be
+// silently dropped from the billing expression.
+function hasRuleGroupInput(group: RequestRuleGroup): boolean {
+  if ((group.multiplier || '').trim() !== '') return true
+  return (group.conditions || []).some((cond) => {
+    if (cond.source === 'time') {
+      const tc = cond as TimeCondition
+      return [tc.value, tc.rangeStart, tc.rangeEnd].some(
+        (v) => (v || '').trim() !== ''
+      )
+    }
+    const pc = cond as ParamHeaderCondition
+    return (pc.path || '').trim() !== '' || (pc.value || '').trim() !== ''
+  })
+}
+
 const CACHE_PRICE_VARS = BILLING_EXTRA_VARS.filter(
   (variable) => variable.group === 'cache'
 )
@@ -1626,6 +1644,7 @@ export type TieredPricingEditorProps = {
   requestRuleExpr: string
   onBillingExprChange: (next: string) => void
   onRequestRuleExprChange: (next: string) => void
+  onIncompleteRuleGroupsChange?: (count: number) => void
 }
 
 type EditorMode = 'visual' | 'raw'
@@ -1636,6 +1655,7 @@ export const TieredPricingEditor = memo(function TieredPricingEditor({
   requestRuleExpr: currentRequestRuleExpr,
   onBillingExprChange,
   onRequestRuleExprChange,
+  onIncompleteRuleGroupsChange,
 }: TieredPricingEditorProps) {
   const { t } = useTranslation()
   const [editorMode, setEditorMode] = useState<EditorMode>('visual')
@@ -1678,6 +1698,21 @@ export const TieredPricingEditor = memo(function TieredPricingEditor({
     if (!currentRequestRuleExpr) return true
     return tryParseRequestRuleExpr(currentRequestRuleExpr) !== null
   }, [currentRequestRuleExpr])
+
+  const incompleteRuleGroupCount = useMemo(
+    () =>
+      editorMode === 'visual'
+        ? requestRuleGroups.filter(
+            (group) =>
+              hasRuleGroupInput(group) && !buildRequestRuleExpr([group])
+          ).length
+        : 0,
+    [editorMode, requestRuleGroups]
+  )
+
+  useEffect(() => {
+    onIncompleteRuleGroupsChange?.(incompleteRuleGroupCount)
+  }, [incompleteRuleGroupCount, onIncompleteRuleGroupsChange])
 
   const effectiveExpr = useMemo(() => {
     if (editorMode === 'visual') {
@@ -1823,6 +1858,16 @@ export const TieredPricingEditor = memo(function TieredPricingEditor({
                 )}
               </p>
             </div>
+
+            {incompleteRuleGroupCount > 0 && (
+              <Alert variant='destructive'>
+                <AlertDescription className='text-xs'>
+                  {t(
+                    'Rule group is incomplete. Fill in the multiplier and condition values, or remove the group.'
+                  )}
+                </AlertDescription>
+              </Alert>
+            )}
 
             {currentRequestRuleExpr && !canUseVisualRules ? (
               <Alert>

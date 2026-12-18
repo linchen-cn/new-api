@@ -3832,6 +3832,7 @@
     "Rule {{line}} return_error requires a message field": "第 {{line}} 条 return_error 需要 message 字段",
     "Rule Description (optional)": "规则描述（可选）",
     "Rule group": "规则组",
+    "Rule group is incomplete. Fill in the multiplier and condition values, or remove the group.": "规则组不完整。请填写倍率与条件值，或删除该规则组。",
     "rules": "规则",
     "Rules": "规则",
     "Rules JSON": "规则 JSON",

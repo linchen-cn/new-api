@@ -3832,6 +3832,7 @@
     "Rule {{line}} return_error requires a message field": "La règle {{line}} return_error nécessite un champ message",
     "Rule Description (optional)": "Description de la règle (optionnel)",
     "Rule group": "Groupe de règles",
+    "Rule group is incomplete. Fill in the multiplier and condition values, or remove the group.": "Groupe de règles incomplet. Renseignez le multiplicateur et les valeurs de condition, ou supprimez le groupe.",
     "rules": "règles",
     "Rules": "Règles",
     "Rules JSON": "Règles JSON",

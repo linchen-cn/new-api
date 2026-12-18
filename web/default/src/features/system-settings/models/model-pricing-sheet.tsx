@@ -22,12 +22,14 @@ import {
   useEffect,
   useImperativeHandle,
   useMemo,
+  useRef,
   useState,
 } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { AlertTriangle, Save } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -155,6 +157,10 @@ export const ModelPricingEditorPanel = forwardRef<
   const [billingExpr, setBillingExpr] = useState('')
   const [requestRuleExpr, setRequestRuleExpr] = useState('')
   const [rolePrices, setRolePrices] = useState<Record<string, string>>({})
+  const incompleteRuleGroupsRef = useRef(0)
+  const handleIncompleteRuleGroupsChange = useCallback((count: number) => {
+    incompleteRuleGroupsRef.current = count
+  }, [])
   const isEditMode = !!editData
 
   const form = useForm<ModelPricingFormValues>({
@@ -415,6 +421,17 @@ export const ModelPricingEditorPanel = forwardRef<
   }, [editData, laneEnabled, lanePrices, pricingMode, promptPrice, t])
 
   const validatePricingValues = useCallback(() => {
+    if (
+      pricingMode === 'tiered_expr' &&
+      incompleteRuleGroupsRef.current > 0
+    ) {
+      toast.error(
+        t(
+          'Rule group is incomplete. Fill in the multiplier and condition values, or remove the group.'
+        )
+      )
+      return false
+    }
     if (
       pricingMode === 'per-token' &&
       toNumberOrNull(promptPrice) === null &&
@@ -734,6 +751,9 @@ export const ModelPricingEditorPanel = forwardRef<
                         requestRuleExpr={requestRuleExpr}
                         onBillingExprChange={setBillingExpr}
                         onRequestRuleExprChange={setRequestRuleExpr}
+                        onIncompleteRuleGroupsChange={
+                          handleIncompleteRuleGroupsChange
+                        }
                       />
                     </FieldGroup>
                   </TabsContent>

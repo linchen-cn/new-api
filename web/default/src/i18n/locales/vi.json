@@ -3832,6 +3832,7 @@
     "Rule {{line}} return_error requires a message field": "return_error của quy tắc {{line}} cần trường message",
     "Rule Description (optional)": "Mô tả quy tắc (tùy chọn)",
     "Rule group": "Nhóm quy tắc",
+    "Rule group is incomplete. Fill in the multiplier and condition values, or remove the group.": "Nhóm quy tắc chưa hoàn chỉnh. Hãy nhập hệ số và giá trị điều kiện, hoặc xóa nhóm này.",
     "rules": "quy tắc",
     "Rules": "Quy tắc",
     "Rules JSON": "JSON quy tắc",

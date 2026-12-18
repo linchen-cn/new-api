@@ -3832,6 +3832,7 @@
     "Rule {{line}} return_error requires a message field": "ルール {{line}} のreturn_errorにはmessageフィールドが必要です",
     "Rule Description (optional)": "ルール説明（任意）",
     "Rule group": "ルールグループ",
+    "Rule group is incomplete. Fill in the multiplier and condition values, or remove the group.": "ルールグループが未完成です。倍率と条件値を入力するか、グループを削除してください。",
     "rules": "ルール",
     "Rules": "ルール",
     "Rules JSON": "ルール JSON",
