@@ -55,6 +55,7 @@ type ModelFormValues = {
   BillingMode: string
   BillingExpr: string
   RolePrice: string
+  VideoPrice: string
 }
 
 type ModelRatioFormProps = {
@@ -246,6 +247,7 @@ export const ModelRatioForm = memo(function ModelRatioForm({
               savedBillingMode={savedValues.BillingMode}
               savedBillingExpr={savedValues.BillingExpr}
               savedRolePrice={savedValues.RolePrice}
+              savedVideoPrice={savedValues.VideoPrice}
               modelPrice={form.watch('ModelPrice')}
               modelRatio={form.watch('ModelRatio')}
               cacheRatio={form.watch('CacheRatio')}
@@ -257,6 +259,7 @@ export const ModelRatioForm = memo(function ModelRatioForm({
               billingMode={form.watch('BillingMode')}
               billingExpr={form.watch('BillingExpr')}
               rolePrice={form.watch('RolePrice')}
+              videoPrice={form.watch('VideoPrice')}
               onSave={handleSave}
               isSaving={isSaving}
               onChange={(field, value) => {
@@ -264,6 +267,7 @@ export const ModelRatioForm = memo(function ModelRatioForm({
                   'billing_setting.billing_mode': 'BillingMode',
                   'billing_setting.billing_expr': 'BillingExpr',
                   'billing_setting.role_price': 'RolePrice',
+                  'billing_setting.video_price': 'VideoPrice',
                 }
                 const formField =
                   fieldMap[field] || (field as keyof ModelFormValues)

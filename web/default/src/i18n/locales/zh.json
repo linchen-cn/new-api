@@ -5105,5 +5105,15 @@
     "Zhipu": "智谱",
     "Zhipu V4": "智谱 V4",
     "Zoom": "缩放"
-  }
+  },
+  "Video tiers": "视频分档定价",
+  "Video billing mode": "视频计费方式",
+  "With video input": "含视频输入",
+  "Without video input": "不含视频输入",
+  "per 1M tokens": "每百万 token",
+  "USD price per 1M tokens returned by the upstream task.": "按上游任务返回的 token 数计价，单位：人民币/百万 token。",
+  "USD price per second of generated video, based on the task duration.": "按任务时长计价，单位：人民币/秒。",
+  "Set the unit price for each resolution. Leave empty to fall back to the default ratio based billing.": "为每个分辨率设置单价；留空则回退到默认的倍率计费。",
+  "Billed per 1M tokens by resolution": "按分辨率、每百万 token 计费",
+  "Billed per second of duration by resolution": "按分辨率、按时长每秒计费"
 }

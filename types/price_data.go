@@ -23,6 +23,9 @@ type PriceData struct {
 	OtherRatios          map[string]float64
 	UsePrice             bool
 	UseSecondPrice       bool // 按秒计费：ModelPrice 为美元/秒单价
+	VideoPrice           float64 // 视频分档单价快照（per_second: 元/秒；per_token: 元/百万 token）
+	VideoPriceTier       string  // 命中的视频分档档位（如 1080p / 1080p_video），用于结算日志回溯
+	VideoPriceMode       string  // 视频分档计费方式：per_second / per_token，空串表示未启用分档单价
 	SecondRolePrices     map[string]float64 // 按秒计费时按 content.role 区分的单价快照（role -> 美元/秒）
 	SecondPriceRole      string             // 适配器识别出的计费 role，空串表示默认（文生音频）
 	Quota                int // 按次计费的最终额度（MJ / Task）

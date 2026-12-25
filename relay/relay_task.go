@@ -19,6 +19,7 @@ import (
 	relayconstant "github.com/QuantumNous/new-api/relay/constant"
 	"github.com/QuantumNous/new-api/relay/helper"
 	"github.com/QuantumNous/new-api/service"
+	"github.com/QuantumNous/new-api/setting/billing_setting"
 	"github.com/gin-gonic/gin"
 )
 
@@ -191,6 +192,22 @@ func RelayTaskSubmit(c *gin.Context, info *relaycommon.RelayInfo) (*TaskSubmitRe
 		for k, v := range estimatedRatios {
 			info.PriceData.AddOtherRatio(k, v)
 		}
+	}
+
+	// 5.5 视频分档模型兜底：模型仅配置了视频分档单价，但当前请求的
+	//     分辨率 / 是否含视频输入组合没有命中任何档位，且模型没有其它
+	//     计费配置（按次价格、模型倍率）时，明确报错而不是按 0 费用放行
+	if info.PriceData.ModelPrice <= 0 && info.PriceData.ModelRatio <= 0 && !info.PriceData.UsePrice &&
+		billing_setting.HasVideoPrice(modelName) {
+		return nil, service.TaskErrorWrapperLocal(
+			fmt.Errorf(
+				"模型 %s 当前请求的分辨率/视频输入组合未配置价格，请在「模型定价 → 视频分档」中补全该档位，或为模型配置按次价格/倍率；"+
+					"Model %s has video tier pricing only and the requested resolution/video-input combination is not priced. Configure the tier in Model Pricing → Video Tiers, or set a per-call price/model ratio",
+				modelName, modelName,
+			),
+			"model_price_error",
+			http.StatusBadRequest,
+		)
 	}
 
 	// 6. 将 OtherRatios 应用到基础额度

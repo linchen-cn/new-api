@@ -105,3 +105,90 @@ func TestModelPriceHelperPerSecondSnapshotsRolePrices(t *testing.T) {
 	// 预扣仍按默认单价与固定估算秒数，结算时按 role 单价多退少补
 	require.Equal(t, int(0.1*10*common.QuotaPerUnit*priceData.GroupRatioInfo.GroupRatio), priceData.QuotaToPreConsume)
 }
+
+// newPerCallTestContext 构造 ModelPriceHelperPerCall 使用的最小 gin 上下文。
+func newPerCallTestContext() *gin.Context {
+	gin.SetMode(gin.TestMode)
+	recorder := httptest.NewRecorder()
+	ctx, _ := gin.CreateTestContext(recorder)
+	req := httptest.NewRequest(http.MethodPost, "/v1/videos", nil)
+	req.Body = nil
+	req.ContentLength = 0
+	req.Header.Set("Content-Type", "application/json")
+	ctx.Request = req
+	ctx.Set("group", "default")
+	return ctx
+}
+
+func TestModelPriceHelperPerCallAllowsVideoTierOnlyModel(t *testing.T) {
+	saved := map[string]string{}
+	require.NoError(t, config.GlobalConfig.SaveToDB(func(key, value string) error {
+		saved[key] = value
+		return nil
+	}))
+	t.Cleanup(func() {
+		require.NoError(t, config.GlobalConfig.LoadFromDB(saved))
+	})
+
+	// 模型只配置了视频分档单价，没有按次价格和模型倍率
+	require.NoError(t, config.GlobalConfig.LoadFromDB(map[string]string{
+		"billing_setting.video_price": `{"video-tier-percall-model":{"mode":"per_second","prices":{"720p":0.02,"720p_video":0.05}}}`,
+	}))
+
+	info := &relaycommon.RelayInfo{
+		OriginModelName: "video-tier-percall-model",
+		UserGroup:       "default",
+		UsingGroup:      "default",
+	}
+
+	priceData, err := ModelPriceHelperPerCall(newPerCallTestContext(), info)
+	require.NoError(t, err)
+	// 占位价格：由适配器 EstimateBilling 按请求档位覆盖单价与额度
+	require.False(t, priceData.UsePrice)
+	require.Equal(t, -1.0, priceData.ModelPrice)
+	require.Equal(t, 0, priceData.Quota)
+	require.False(t, priceData.FreeModel)
+}
+
+func TestModelPriceHelperPerCallVideoTierWithoutPricesStillRejected(t *testing.T) {
+	saved := map[string]string{}
+	require.NoError(t, config.GlobalConfig.SaveToDB(func(key, value string) error {
+		saved[key] = value
+		return nil
+	}))
+	t.Cleanup(func() {
+		require.NoError(t, config.GlobalConfig.LoadFromDB(saved))
+	})
+
+	// 仅创建分档配置但未填写任何价格，视为未配置计费
+	require.NoError(t, config.GlobalConfig.LoadFromDB(map[string]string{
+		"billing_setting.video_price": `{"video-tier-percall-model":{"mode":"per_second","prices":{}}}`,
+	}))
+
+	info := &relaycommon.RelayInfo{
+		OriginModelName: "video-tier-percall-model",
+		UserGroup:       "default",
+		UsingGroup:      "default",
+	}
+
+	_, err := ModelPriceHelperPerCall(newPerCallTestContext(), info)
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "尚未由管理员配置")
+}
+
+func TestHasModelBillingConfigWithVideoTierOnly(t *testing.T) {
+	saved := map[string]string{}
+	require.NoError(t, config.GlobalConfig.SaveToDB(func(key, value string) error {
+		saved[key] = value
+		return nil
+	}))
+	t.Cleanup(func() {
+		require.NoError(t, config.GlobalConfig.LoadFromDB(saved))
+	})
+
+	require.NoError(t, config.GlobalConfig.LoadFromDB(map[string]string{
+		"billing_setting.video_price": `{"video-tier-percall-model":{"mode":"per_token","prices":{"4k":2.5}}}`,
+	}))
+
+	require.True(t, HasModelBillingConfig("video-tier-percall-model"))
+}

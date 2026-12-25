@@ -5105,5 +5105,15 @@
     "Zhipu": "Zhipu",
     "Zhipu V4": "Zhipu V 4",
     "Zoom": "ズーム"
-  }
+  },
+  "Video tiers": "動画の段階料金",
+  "Video billing mode": "動画の課金方式",
+  "With video input": "動画入力あり",
+  "Without video input": "動画入力なし",
+  "per 1M tokens": "100万トークンあたり",
+  "USD price per 1M tokens returned by the upstream task.": "上流タスクが返すトークン数に基づく USD 単価（100万トークンあたり）。",
+  "USD price per second of generated video, based on the task duration.": "タスクの長さに基づく USD 単価（秒あたり）。",
+  "Set the unit price for each resolution. Leave empty to fall back to the default ratio based billing.": "解像度ごとに単価を設定します。空欄の場合は既定の倍率課金にフォールバックします。",
+  "Billed per 1M tokens by resolution": "解像度ごとに100万トークン単位で課金",
+  "Billed per second of duration by resolution": "解像度ごとに秒単位で課金"
 }

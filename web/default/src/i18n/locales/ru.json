@@ -5105,5 +5105,15 @@
     "Zhipu": "Zhipu",
     "Zhipu V4": "Zhipu V4",
     "Zoom": "Zoom"
-  }
+  },
+  "Video tiers": "Тарифы по разрешению видео",
+  "Video billing mode": "Режим оплаты видео",
+  "With video input": "С видео на входе",
+  "Without video input": "Без видео на входе",
+  "per 1M tokens": "за 1 млн токенов",
+  "USD price per 1M tokens returned by the upstream task.": "Цена в USD за 1 млн токенов, возвращённых задачей.",
+  "USD price per second of generated video, based on the task duration.": "Цена в USD за секунду видео по длительности задачи.",
+  "Set the unit price for each resolution. Leave empty to fall back to the default ratio based billing.": "Укажите цену для каждого разрешения. Пустое значение — возврат к оплате по коэффициентам.",
+  "Billed per 1M tokens by resolution": "Оплата за 1 млн токенов по разрешению",
+  "Billed per second of duration by resolution": "Оплата за секунду по разрешению"
 }

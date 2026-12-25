@@ -66,6 +66,7 @@ import { sideDrawerContentClassName } from '@/components/drawer-layout'
 import {
   EMPTY_LANE_ENABLED,
   EMPTY_LANE_PRICES,
+  EMPTY_VIDEO_PRICES,
   buildPreviewRows,
   createInitialLaneState,
   createModelPricingSchema,
@@ -75,10 +76,13 @@ import {
   ratioFieldByLane,
   rolePriceConfigs,
   toNumberOrNull,
+  videoPriceKey,
+  videoResolutionTiers,
   type LaneKey,
   type ModelPricingFormValues,
   type ModelRatioData,
   type PricingMode,
+  type VideoBillingMode,
 } from './model-pricing-core'
 import { PriceInput, PriceLane } from './model-pricing-inputs'
 import { formatPricingNumber } from './pricing-format'
@@ -99,6 +103,14 @@ type ModelPricingEditorPanelProps = Omit<
   'open' | 'onOpenChange'
 > & {
   className?: string
+}
+
+// 视频分档单价优先展示对应的 tab，其余按已保存的计费方式推导
+function resolveInitialMode(data: ModelRatioData): PricingMode {
+  if (data.videoPrices) return 'video'
+  if (data.billingMode === 'tiered_expr') return 'tiered_expr'
+  if (data.billingMode === 'per_second') return 'per_second'
+  return data.price ? 'per-request' : 'per-token'
 }
 
 export type ModelPricingEditorPanelHandle = {
@@ -157,6 +169,10 @@ export const ModelPricingEditorPanel = forwardRef<
   const [billingExpr, setBillingExpr] = useState('')
   const [requestRuleExpr, setRequestRuleExpr] = useState('')
   const [rolePrices, setRolePrices] = useState<Record<string, string>>({})
+  const [videoPrices, setVideoPrices] = useState<Record<string, string>>({
+    ...EMPTY_VIDEO_PRICES,
+  })
+  const [videoMode, setVideoMode] = useState<VideoBillingMode>('per_second')
   const incompleteRuleGroupsRef = useRef(0)
   const handleIncompleteRuleGroupsChange = useCallback((count: number) => {
     incompleteRuleGroupsRef.current = count
@@ -193,18 +209,15 @@ export const ModelPricingEditorPanel = forwardRef<
         audioRatio: editData.audioRatio || '',
         audioCompletionRatio: editData.audioCompletionRatio || '',
       })
-      setPricingMode(
-        editData.billingMode === 'tiered_expr'
-          ? 'tiered_expr'
-          : editData.billingMode === 'per_second'
-            ? 'per_second'
-            : editData.price
-              ? 'per-request'
-              : 'per-token'
-      )
+      setPricingMode(resolveInitialMode(editData))
       setBillingExpr(editData.billingExpr || '')
       setRequestRuleExpr(editData.requestRuleExpr || '')
       setRolePrices({ ...editData.rolePrices })
+      setVideoPrices({
+        ...EMPTY_VIDEO_PRICES,
+        ...editData.videoPrices?.prices,
+      })
+      setVideoMode(editData.videoPrices?.mode ?? 'per_second')
     } else {
       form.reset({
         name: '',
@@ -221,6 +234,8 @@ export const ModelPricingEditorPanel = forwardRef<
       setBillingExpr('')
       setRequestRuleExpr('')
       setRolePrices({})
+      setVideoPrices({ ...EMPTY_VIDEO_PRICES })
+      setVideoMode('per_second')
     }
 
     setPromptPrice(nextLaneState.promptPrice)
@@ -360,6 +375,8 @@ export const ModelPricingEditorPanel = forwardRef<
         lanePrices,
         laneEnabled,
         rolePrices,
+        videoPrices,
+        videoMode,
         t
       ),
     [
@@ -371,6 +388,8 @@ export const ModelPricingEditorPanel = forwardRef<
       requestRuleExpr,
       rolePrices,
       t,
+      videoMode,
+      videoPrices,
       watchedValues,
     ]
   )
@@ -461,9 +480,18 @@ export const ModelPricingEditorPanel = forwardRef<
 
   const buildSubmitData = useCallback(
     (values: ModelPricingFormValues) => {
+      // 视频分档 tab 只写入分档单价，不改变模型原有的计费方式
+      let storedMode: PricingMode = pricingMode
+      if (pricingMode === 'video') {
+        storedMode =
+          editData?.billingMode && editData.billingMode !== 'video'
+            ? editData.billingMode
+            : 'per-token'
+      }
+
       const data: ModelRatioData = {
         name: values.name.trim(),
-        billingMode: pricingMode,
+        billingMode: storedMode,
         price: values.price || '',
         ratio: values.ratio || '',
         cacheRatio: values.cacheRatio || '',
@@ -472,20 +500,30 @@ export const ModelPricingEditorPanel = forwardRef<
         imageRatio: values.imageRatio || '',
         audioRatio: values.audioRatio || '',
         audioCompletionRatio: values.audioCompletionRatio || '',
+        videoPrices: { mode: videoMode, prices: videoPrices },
       }
 
-      if (pricingMode === 'tiered_expr') {
+      // 保存时按最终生效的计费方式写回，避免在视频分档 tab 保存时清空其它计费字段
+      if (storedMode === 'tiered_expr') {
         data.billingExpr = billingExpr
         data.requestRuleExpr = requestRuleExpr
       }
 
-      if (pricingMode === 'per_second') {
+      if (storedMode === 'per_second') {
         data.rolePrices = rolePrices
       }
 
       return data
     },
-    [billingExpr, pricingMode, requestRuleExpr, rolePrices]
+    [
+      billingExpr,
+      editData,
+      pricingMode,
+      requestRuleExpr,
+      rolePrices,
+      videoMode,
+      videoPrices,
+    ]
   )
 
   useImperativeHandle(
@@ -569,7 +607,7 @@ export const ModelPricingEditorPanel = forwardRef<
                   onValueChange={handleModeChange}
                   className='gap-4'
                 >
-                  <TabsList className='grid w-full grid-cols-4'>
+                  <TabsList className='grid w-full grid-cols-5'>
                     <TabsTrigger value='per-token'>
                       {t('Per-token')}
                     </TabsTrigger>
@@ -581,6 +619,9 @@ export const ModelPricingEditorPanel = forwardRef<
                     </TabsTrigger>
                     <TabsTrigger value='tiered_expr'>
                       {t('Expression')}
+                    </TabsTrigger>
+                    <TabsTrigger value='video'>
+                      {t('Video tiers')}
                     </TabsTrigger>
                   </TabsList>
 
@@ -737,6 +778,90 @@ export const ModelPricingEditorPanel = forwardRef<
                                 {t('per second')}
                               </InputGroupAddon>
                             </InputGroup>
+                          </Field>
+                        ))}
+                      </FieldGroup>
+                    </FieldGroup>
+                  </TabsContent>
+
+                  <TabsContent value='video' className='pt-0'>
+                    <FieldGroup className='gap-5'>
+                      <Field>
+                        <FieldLabel>{t('Video billing mode')}</FieldLabel>
+                        <Tabs
+                          value={videoMode}
+                          onValueChange={(value) =>
+                            setVideoMode(value as VideoBillingMode)
+                          }
+                        >
+                          <TabsList className='grid w-full grid-cols-2'>
+                            <TabsTrigger value='per_second'>
+                              {t('Per second')}
+                            </TabsTrigger>
+                            <TabsTrigger value='per_token'>
+                              {t('Per-token')}
+                            </TabsTrigger>
+                          </TabsList>
+                        </Tabs>
+                        <FieldDescription>
+                          {videoMode === 'per_token'
+                            ? t(
+                                'USD price per 1M tokens returned by the upstream task.'
+                              )
+                            : t(
+                                'USD price per second of generated video, based on the task duration.'
+                              )}
+                        </FieldDescription>
+                      </Field>
+
+                      <FieldGroup className='gap-3'>
+                        <FieldDescription>
+                          {t(
+                            'Set the unit price for each resolution. Leave empty to fall back to the default ratio based billing.'
+                          )}
+                        </FieldDescription>
+                        {videoResolutionTiers.map((resolution) => (
+                          <Field key={resolution}>
+                            <FieldLabel>{resolution}</FieldLabel>
+                            <div className='grid gap-2 sm:grid-cols-2'>
+                              {[false, true].map((withVideo) => {
+                                const key = videoPriceKey(resolution, withVideo)
+                                return (
+                                  <div key={key} className='grid gap-1'>
+                                    <span className='text-muted-foreground text-xs'>
+                                      {withVideo
+                                        ? t('With video input')
+                                        : t('Without video input')}
+                                    </span>
+                                    <InputGroup>
+                                      <InputGroupAddon>$</InputGroupAddon>
+                                      <InputGroupInput
+                                        inputMode='decimal'
+                                        placeholder={
+                                          withVideo ? '0.015' : '0.01'
+                                        }
+                                        value={videoPrices[key] ?? ''}
+                                        onChange={(event) => {
+                                          const value = event.target.value
+                                          if (!numericDraftRegex.test(value)) {
+                                            return
+                                          }
+                                          setVideoPrices((prev) => ({
+                                            ...prev,
+                                            [key]: value,
+                                          }))
+                                        }}
+                                      />
+                                      <InputGroupAddon align='inline-end'>
+                                        {videoMode === 'per_token'
+                                          ? t('per 1M tokens')
+                                          : t('per second')}
+                                      </InputGroupAddon>
+                                    </InputGroup>
+                                  </div>
+                                )
+                              })}
+                            </div>
                           </Field>
                         ))}
                       </FieldGroup>

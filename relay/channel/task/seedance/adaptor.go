@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
@@ -17,6 +16,7 @@ import (
 	"github.com/QuantumNous/new-api/relay/channel/task/taskcommon"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/QuantumNous/new-api/service"
+	"github.com/QuantumNous/new-api/setting/billing_setting"
 
 	"github.com/gin-gonic/gin"
 	"github.com/pkg/errors"
@@ -95,41 +95,50 @@ func (a *TaskAdaptor) Init(info *relaycommon.RelayInfo) {
 	a.apiKey = info.ApiKey
 }
 
-// EstimateBilling 计费估算，返回影响最终额度的 OtherRatios：
-//   - resolution: 分辨率系数（480p=1.0, 720p=2.0, 1080p=4.0）
-//   - video_input: 视频输入加价系数（当 content 包含 video_url 时生效）
-//   - seconds: 仅 ModelPrice 模式下返回，用于 按秒 × 单价 预扣
+// EstimateBilling 计费估算，统一根据模型配置计费：
 //
-// ModelPrice（按次计费）模式：预扣 = 单价 × 秒数 × 分辨率系数 × 视频输入系数
-// ModelRatio（按 token 计费）模式：预扣一半 ModelRatio；
+// 管理员为模型配置了视频分档单价（分辨率 × 是否含视频输入）时，按分档单价计费：
+//   - per_second：预扣 = 单价 × 请求时长，任务完成后按上游实际时长差额结算
+//   - per_token：预扣按分档单价折算的倍率估算，完成后按上游实际 token 差额结算
 //
-//	任务完成后框架按 total_tokens × ModelRatio × GroupRatio × (分辨率系数 × 视频输入系数) 差额结算
+// 未命中分档单价（未配置或该档位价格为 0）时按基础计费，不再叠加任何系数：
+// ModelPrice（按次计费）模式：预扣 = 单价 × 秒数
+// ModelRatio（按 token 计费）模式：预扣一半 ModelRatio，任务完成后框架按
+// total_tokens × ModelRatio × GroupRatio 差额结算
 func (a *TaskAdaptor) EstimateBilling(c *gin.Context, info *relaycommon.RelayInfo) map[string]float64 {
-	ratios := map[string]float64{}
-
 	resolution := resolveResolution(c)
-	if ratio, ok := GetResolutionRatio(resolution); ok && ratio > 0 && ratio != 1.0 {
-		ratios["resolution"] = ratio
-	}
+	withVideo := hasVideoInput(c)
 
-	if hasVideoInput(c) {
-		if ratio, ok := GetVideoInputRatio(info.OriginModelName); ok && ratio > 0 && ratio != 1.0 {
-			ratios["video_input"] = ratio
+	if setting, ok := billing_setting.GetVideoPrice(info.OriginModelName); ok {
+		lookupResolution := resolution
+		if lookupResolution == "" {
+			lookupResolution = defaultVideoResolution
+		}
+		// 单价为 0 或档位未配置时按基础计费
+		if price, ok := setting.Price(lookupResolution, withVideo); ok && price > 0 {
+			tierKey := billing_setting.VideoPriceKey(lookupResolution, withVideo)
+			return taskcommon.ApplyVideoTierPrice(info, setting, tierKey, price, videoSeconds(c))
 		}
 	}
 
+	ratios := map[string]float64{}
 	if info.PriceData.UsePrice {
-		req, err := relaycommon.GetTaskRequest(c)
-		if err == nil {
-			seconds := resolveDuration(req)
-			if seconds <= 0 {
-				seconds = 4
-			}
-			ratios["seconds"] = float64(seconds)
-		}
+		ratios["seconds"] = float64(videoSeconds(c))
 	}
 
 	return ratios
+}
+
+// videoSeconds 返回请求的视频时长（秒），未指定时使用默认值。
+func videoSeconds(c *gin.Context) int {
+	req, err := relaycommon.GetTaskRequest(c)
+	if err != nil {
+		return taskcommon.DefaultVideoSeconds
+	}
+	if seconds := taskcommon.TaskRequestSeconds(req); seconds > 0 {
+		return seconds
+	}
+	return taskcommon.DefaultVideoSeconds
 }
 
 // hasVideoInput 检查请求体的 content[] 中是否包含 video_url 类型的条目。
@@ -166,34 +175,9 @@ func hasVideoInput(c *gin.Context) bool {
 	return false
 }
 
-// resolveDuration 从 TaskSubmitReq 中解析视频时长（秒）。
-// 优先级：顶层 duration(int) > 顶层 seconds(string) > metadata.duration。
-func resolveDuration(req relaycommon.TaskSubmitReq) int {
-	if req.Duration > 0 {
-		return req.Duration
-	}
-	if sec, _ := strconv.Atoi(strings.TrimSpace(req.Seconds)); sec > 0 {
-		return sec
-	}
-	if req.Metadata != nil {
-		if raw, ok := req.Metadata["duration"]; ok {
-			switch v := raw.(type) {
-			case float64:
-				return int(v)
-			case int:
-				return v
-			case string:
-				if sec, _ := strconv.Atoi(strings.TrimSpace(v)); sec > 0 {
-					return sec
-				}
-			}
-		}
-	}
-	return 0
-}
-
 // resolveResolution 从原始请求体中读取 resolution 字段。
 // TaskSubmitReq 不含 resolution 字段，需从缓存 body 中解析。
+// 兼容 relay 调用把参数放在 metadata 里的写法（metadata.resolution）。
 func resolveResolution(c *gin.Context) string {
 	storage, err := common.GetBodyStorage(c)
 	if err != nil {
@@ -208,6 +192,15 @@ func resolveResolution(c *gin.Context) string {
 		return ""
 	}
 	if res, ok := bodyMap["resolution"].(string); ok {
+		if resolution := strings.TrimSpace(res); resolution != "" {
+			return resolution
+		}
+	}
+	metadata, ok := bodyMap["metadata"].(map[string]interface{})
+	if !ok {
+		return ""
+	}
+	if res, ok := metadata["resolution"].(string); ok {
 		return strings.TrimSpace(res)
 	}
 	return ""
@@ -569,6 +562,7 @@ func (a *TaskAdaptor) ParseTaskResult(respBody []byte) (*relaycommon.TaskInfo, e
 		}
 		result.CompletionTokens = inner.Usage.CompletionTokens
 		result.TotalTokens = inner.Usage.TotalTokens
+		result.Duration = inner.Duration
 	case "failed":
 		result.Status = model.TaskStatusFailure
 		result.Progress = "100%"
@@ -652,10 +646,11 @@ func findDeepestTaskData(m map[string]interface{}) map[string]interface{} {
 	return nil
 }
 
-// AdjustBillingOnComplete 返回 0，让框架走 token 重算路径：
-// 任务完成后，框架按 total_tokens × ModelRatio × GroupRatio 自动计算实际额度，
-// 与预扣额度做差额结算（多退少补）。
-// 仅在 ModelRatio（非 ModelPrice）模式下生效，因为 ModelPrice 模式 PerCallBilling=true 会跳过此步。
+// AdjustBillingOnComplete 视频分档单价生效时，按上游实际时长 / token 计算最终额度；
+// 未配置分档单价时返回 0，由框架回退到原有的 token 倍率结算路径。
+func (a *TaskAdaptor) AdjustBillingOnComplete(task *model.Task, taskResult *relaycommon.TaskInfo) int {
+	return taskcommon.VideoTierQuotaOnComplete(task, taskResult)
+}
 
 func (a *TaskAdaptor) ConvertToOpenAIVideo(originTask *model.Task) ([]byte, error) {
 	inner, err := extractTaskResult(originTask.Data)

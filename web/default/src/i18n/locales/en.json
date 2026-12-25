@@ -5105,5 +5105,15 @@
     "Zhipu": "Zhipu",
     "Zhipu V4": "Zhipu V4",
     "Zoom": "Zoom"
-  }
+  },
+  "Video tiers": "Video tiers",
+  "Video billing mode": "Video billing mode",
+  "With video input": "With video input",
+  "Without video input": "Without video input",
+  "per 1M tokens": "per 1M tokens",
+  "USD price per 1M tokens returned by the upstream task.": "USD price per 1M tokens returned by the upstream task.",
+  "USD price per second of generated video, based on the task duration.": "USD price per second of generated video, based on the task duration.",
+  "Set the unit price for each resolution. Leave empty to fall back to the default ratio based billing.": "Set the unit price for each resolution. Leave empty to fall back to the default ratio based billing.",
+  "Billed per 1M tokens by resolution": "Billed per 1M tokens by resolution",
+  "Billed per second of duration by resolution": "Billed per second of duration by resolution"
 }

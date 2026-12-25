@@ -5105,5 +5105,15 @@
     "Zhipu": "Zhipu",
     "Zhipu V4": "Zhipu V4",
     "Zoom": "Zoom"
-  }
+  },
+  "Video tiers": "Giá theo độ phân giải video",
+  "Video billing mode": "Cách tính phí video",
+  "With video input": "Có đầu vào video",
+  "Without video input": "Không có đầu vào video",
+  "per 1M tokens": "mỗi 1 triệu token",
+  "USD price per 1M tokens returned by the upstream task.": "Giá USD trên 1 triệu token do tác vụ trả về.",
+  "USD price per second of generated video, based on the task duration.": "Giá USD mỗi giây video, theo thời lượng của tác vụ.",
+  "Set the unit price for each resolution. Leave empty to fall back to the default ratio based billing.": "Đặt đơn giá cho từng độ phân giải. Để trống để dùng cách tính theo hệ số mặc định.",
+  "Billed per 1M tokens by resolution": "Tính phí theo 1 triệu token theo độ phân giải",
+  "Billed per second of duration by resolution": "Tính phí theo giây theo độ phân giải"
 }

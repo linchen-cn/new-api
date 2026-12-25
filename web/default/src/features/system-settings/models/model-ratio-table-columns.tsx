@@ -23,6 +23,7 @@ import { StatusBadge } from '@/components/status-badge'
 import { Checkbox } from '@/components/ui/checkbox'
 
 import {
+  getEffectiveBillingMode,
   getModeLabel,
   getModeVariant,
   getPriceDetail,
@@ -106,17 +107,20 @@ export function buildModelRatioColumns({
       header: ({ column }) => (
         <DataTableColumnHeader column={column} title={t('Mode')} />
       ),
-      cell: ({ row }) => (
-        <StatusBadge
-          label={t(getModeLabel(row.original.billingMode))}
-          variant={getModeVariant(row.original.billingMode)}
-          copyable={false}
-          showDot={false}
-          className='-ml-1.5 px-0'
-        />
-      ),
-      filterFn: (row, id, value) =>
-        filterBySelectedValues(row.getValue(id), value),
+      cell: ({ row }) => {
+        const mode = getEffectiveBillingMode(row.original)
+        return (
+          <StatusBadge
+            label={t(getModeLabel(mode))}
+            variant={getModeVariant(mode)}
+            copyable={false}
+            showDot={false}
+            className='-ml-1.5 px-0'
+          />
+        )
+      },
+      filterFn: (row, _id, value) =>
+        filterBySelectedValues(getEffectiveBillingMode(row.original), value),
       meta: { label: t('Mode') },
     },
     {

@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/QuantumNous/new-api/common"
@@ -17,6 +18,7 @@ import (
 	"github.com/QuantumNous/new-api/relay/channel/task/taskcommon"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/QuantumNous/new-api/service"
+	"github.com/QuantumNous/new-api/setting/billing_setting"
 
 	"github.com/gin-gonic/gin"
 	"github.com/pkg/errors"
@@ -132,17 +134,46 @@ func (a *TaskAdaptor) BuildRequestHeader(_ *gin.Context, req *http.Request, _ *r
 }
 
 // EstimateBilling 检测请求 metadata 中是否包含视频输入，返回视频折扣 OtherRatio。
+// 管理员为模型配置了视频分档单价（分辨率 × 是否含视频输入）时，改用分档单价计费：
+//   - per_second：预扣 = 单价 × 请求时长，任务完成后按上游实际时长差额结算
+//   - per_token：预扣按分档单价折算的倍率估算，完成后按上游实际 token 差额结算
 func (a *TaskAdaptor) EstimateBilling(c *gin.Context, info *relaycommon.RelayInfo) map[string]float64 {
 	req, err := relaycommon.GetTaskRequest(c)
 	if err != nil {
 		return nil
 	}
-	if hasVideoInMetadata(req.Metadata) {
+	withVideo := hasVideoInMetadata(req.Metadata)
+
+	if setting, ok := billing_setting.GetVideoPrice(info.OriginModelName); ok {
+		resolution := metadataString(req.Metadata, "resolution")
+		if resolution == "" {
+			resolution = defaultVideoResolution
+		}
+		// 单价为 0 或档位未配置时回退到原有系数计费
+		if price, ok := setting.Price(resolution, withVideo); ok && price > 0 {
+			tierKey := billing_setting.VideoPriceKey(resolution, withVideo)
+			return taskcommon.ApplyVideoTierPrice(info, setting, tierKey, price, taskcommon.TaskRequestSeconds(req))
+		}
+	}
+
+	if withVideo {
 		if ratio, ok := GetVideoInputRatio(info.OriginModelName); ok {
 			return map[string]float64{"video_input": ratio}
 		}
 	}
 	return nil
+}
+
+// AdjustBillingOnComplete 视频分档单价生效时，按上游实际时长 / token 计算最终额度；
+// 未配置分档单价时返回 0，由框架回退到原有的 token 倍率结算路径。
+func (a *TaskAdaptor) AdjustBillingOnComplete(task *model.Task, taskResult *relaycommon.TaskInfo) int {
+	return taskcommon.VideoTierQuotaOnComplete(task, taskResult)
+}
+
+// metadataString 读取请求 metadata 中的字符串字段（已去除首尾空白）。
+func metadataString(metadata map[string]interface{}, key string) string {
+	value, _ := metadata[key].(string)
+	return strings.TrimSpace(value)
 }
 
 // hasVideoInMetadata 直接检查 metadata 的 content 数组是否包含 video_url 条目，
@@ -327,6 +358,8 @@ func (a *TaskAdaptor) ParseTaskResult(respBody []byte) (*relaycommon.TaskInfo, e
 		// 解析 usage 信息用于按倍率计费
 		taskResult.CompletionTokens = resTask.Usage.CompletionTokens
 		taskResult.TotalTokens = resTask.Usage.TotalTokens
+		// 上游返回的实际时长（秒），用于视频分档单价的按秒结算
+		taskResult.Duration = resTask.Duration
 	case "failed":
 		taskResult.Status = model.TaskStatusFailure
 		taskResult.Progress = "100%"

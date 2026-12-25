@@ -124,6 +124,11 @@ func taskBillingOther(task *model.Task) map[string]interface{} {
 		if bc.ModelRatio > 0 {
 			other["model_ratio"] = bc.ModelRatio
 		}
+		if bc.VideoPrice > 0 {
+			other["video_price"] = bc.VideoPrice
+			other["video_price_tier"] = bc.VideoPriceTier
+			other["video_price_mode"] = bc.VideoPriceMode
+		}
 		other["group_ratio"] = bc.GroupRatio
 		if len(bc.OtherRatios) > 0 {
 			for k, v := range bc.OtherRatios {
@@ -237,10 +242,15 @@ func RecalculateTaskQuota(ctx context.Context, task *model.Task, actualQuota int
 	other["task_id"] = task.TaskID
 	other["pre_consumed_quota"] = preConsumedQuota
 	other["actual_quota"] = actualQuota
+	// 日志内容统一用金额（元）表示：金额 = 额度 / QuotaPerUnit，与配置单价的单位一致
 	model.RecordTaskBillingLog(model.RecordTaskBillingLogParams{
-		UserId:           task.UserId,
-		LogType:          logType,
-		Content:          reason,
+		UserId:  task.UserId,
+		LogType: logType,
+		Content: fmt.Sprintf("%s；预扣=%.4f元，实际应扣=%.4f元，差额=%+.4f元", reason,
+			float64(preConsumedQuota)/common.QuotaPerUnit,
+			float64(actualQuota)/common.QuotaPerUnit,
+			float64(quotaDelta)/common.QuotaPerUnit,
+		),
 		ChannelId:        task.ChannelId,
 		ModelName:        taskModelName(task),
 		Quota:            logQuota,

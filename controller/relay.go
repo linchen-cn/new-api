@@ -585,12 +585,17 @@ func RelayTask(c *gin.Context) {
 		task.PrivateData.TokenId = relayInfo.TokenId
 
 		inTaskPricePatches := common.StringsContains(constant.TaskPricePatches, relayInfo.OriginModelName)
-		perCallBilling := inTaskPricePatches || relayInfo.PriceData.UsePrice
+		// 视频分档单价生效时，即使模型配置了按次价格，也要在任务完成后按实际时长/token 差额结算
+		perCallBilling := inTaskPricePatches ||
+			(relayInfo.PriceData.UsePrice && relayInfo.PriceData.VideoPrice <= 0)
 		task.PrivateData.BillingContext = &model.TaskBillingContext{
 			ModelPrice:      relayInfo.PriceData.ModelPrice,
 			GroupRatio:      relayInfo.PriceData.GroupRatioInfo.GroupRatio,
 			ModelRatio:      relayInfo.PriceData.ModelRatio,
 			OtherRatios:     relayInfo.PriceData.OtherRatios,
+			VideoPrice:      relayInfo.PriceData.VideoPrice,
+			VideoPriceTier:  relayInfo.PriceData.VideoPriceTier,
+			VideoPriceMode:  relayInfo.PriceData.VideoPriceMode,
 			OriginModelName: relayInfo.OriginModelName,
 			PerCallBilling:  perCallBilling,
 		}

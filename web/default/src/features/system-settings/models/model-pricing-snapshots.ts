@@ -32,6 +32,7 @@ export type ModelPricingSnapshotInput = {
   billingMode: string
   billingExpr: string
   rolePrice: string
+  videoPrice: string
 }
 
 export type ModelPricingSnapshot = {
@@ -48,6 +49,7 @@ export type ModelPricingSnapshot = {
   billingExpr?: string
   requestRuleExpr?: string
   rolePrices?: Record<string, string>
+  videoPrices?: { mode: string; prices: Record<string, string> }
   hasConflict: boolean
 }
 
@@ -82,6 +84,30 @@ export const getModeLabel = (mode?: string) => {
   return 'Per-token'
 }
 
+export type EffectiveBillingMode =
+  | 'per-token'
+  | 'per-request'
+  | 'per_second'
+  | 'tiered_expr'
+
+// 列表展示、筛选和统计统一使用这个模式口径：
+// 视频分档模型以分档配置的计费方式为准，其余按已保存的计费方式归一。
+export const getEffectiveBillingMode = (
+  row: ModelPricingSnapshot
+): EffectiveBillingMode => {
+  if (row.videoPrices) {
+    return row.videoPrices.mode === 'per_token' ? 'per-token' : 'per_second'
+  }
+  if (
+    row.billingMode === 'per-request' ||
+    row.billingMode === 'per_second' ||
+    row.billingMode === 'tiered_expr'
+  ) {
+    return row.billingMode
+  }
+  return 'per-token'
+}
+
 export const getModeVariant = (
   mode?: string
 ): 'warning' | 'info' | 'success' => {
@@ -108,6 +134,10 @@ export const getPriceSummary = (
 ) => {
   if (row.billingMode === 'tiered_expr') {
     return getExpressionSummary(row, t)
+  }
+  if (row.videoPrices) {
+    const tierCount = Object.keys(row.videoPrices.prices).length
+    return `${t('Video tiers')} · ${tierCount} ${t('tiers')}`
   }
   if (row.billingMode === 'per_second') {
     return row.price ? `$${row.price} / ${t('second')}` : t('Unset price')
@@ -141,6 +171,11 @@ export const getPriceDetail = (
     return row.requestRuleExpr
       ? t('Includes request rules')
       : t('Expression based')
+  }
+  if (row.videoPrices) {
+    return row.videoPrices.mode === 'per_token'
+      ? t('Billed per 1M tokens by resolution')
+      : t('Billed per second of duration by resolution')
   }
   if (row.billingMode === 'per_second') {
     return t('Billed per second of duration')
@@ -178,6 +213,7 @@ export const buildModelSnapshots = ({
   billingMode,
   billingExpr,
   rolePrice,
+  videoPrice,
 }: ModelPricingSnapshotInput): ModelPricingSnapshot[] => {
   const priceMap = safeJsonParse<Record<string, number>>(modelPrice, {
     fallback: {},
@@ -223,6 +259,9 @@ export const buildModelSnapshots = ({
     rolePrice,
     { fallback: {}, context: 'role prices' }
   )
+  const videoPriceMap = safeJsonParse<
+    Record<string, { mode?: string; prices?: Record<string, number> }>
+  >(videoPrice, { fallback: {}, context: 'video prices' })
 
   const modelNames = new Set([
     ...Object.keys(priceMap),
@@ -236,6 +275,7 @@ export const buildModelSnapshots = ({
     ...Object.keys(billingModeMap),
     ...Object.keys(billingExprMap),
     ...Object.keys(rolePriceMap),
+    ...Object.keys(videoPriceMap),
   ])
 
   return Array.from(modelNames).map((name) => {
@@ -255,6 +295,18 @@ export const buildModelSnapshots = ({
             String(value),
           ])
         )
+      : undefined
+    const videoPriceEntries = videoPriceMap[name]
+    const videoPrices = videoPriceEntries?.prices
+      ? {
+          mode: videoPriceEntries.mode === 'per_token' ? 'per_token' : 'per_second',
+          prices: Object.fromEntries(
+            Object.entries(videoPriceEntries.prices).map(([tier, value]) => [
+              tier,
+              String(value),
+            ])
+          ),
+        }
       : undefined
 
     const modeForModel = billingModeMap[name]
@@ -278,6 +330,7 @@ export const buildModelSnapshots = ({
         audioRatio: audio,
         audioCompletionRatio: audioCompletion,
         rolePrices,
+        videoPrices,
         hasConflict: false,
       }
     }
@@ -293,6 +346,7 @@ export const buildModelSnapshots = ({
       audioRatio: audio,
       audioCompletionRatio: audioCompletion,
       rolePrices,
+      videoPrices,
       billingMode: snapshotMode,
       hasConflict:
         modeForModel !== 'per_second' &&
@@ -323,5 +377,8 @@ export const getSnapshotSignature = (snapshot?: ModelPricingSnapshot) => {
     billingExpr: snapshot.billingExpr || '',
     requestRuleExpr: snapshot.requestRuleExpr || '',
     rolePrices: Object.entries(snapshot.rolePrices ?? {}).sort(),
+    videoPrices: snapshot.videoPrices
+      ? [snapshot.videoPrices.mode, Object.entries(snapshot.videoPrices.prices).sort()]
+      : null,
   })
 }

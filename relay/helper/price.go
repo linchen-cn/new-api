@@ -213,6 +213,15 @@ func ModelPriceHelperPerCall(c *gin.Context, info *relaycommon.RelayInfo) (types
 				acceptUnsetRatio = true
 			}
 			if !ratioSuccess && !acceptUnsetRatio {
+				// 视频分档单价：价格在适配器 EstimateBilling 中按请求的
+				// 分辨率 / 是否含视频输入取档位单价并覆盖额度，此处放行占位
+				if billing_setting.HasVideoPrice(info.OriginModelName) {
+					priceData := types.PriceData{
+						ModelPrice:     -1,
+						GroupRatioInfo: groupRatioInfo,
+					}
+					return priceData, nil
+				}
 				return types.PriceData{}, modelPriceNotConfiguredError(matchName, info.UserId)
 			}
 		}
@@ -257,6 +266,9 @@ func HasModelBillingConfig(modelName string) bool {
 		return true
 	}
 	if _, ok, _ := ratio_setting.GetModelRatio(modelName); ok {
+		return true
+	}
+	if billing_setting.HasVideoPrice(modelName) {
 		return true
 	}
 	if billing_setting.GetBillingMode(modelName) != billing_setting.BillingModeTieredExpr {

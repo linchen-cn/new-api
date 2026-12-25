@@ -109,6 +109,7 @@ const createModelSchema = (t: Translate) =>
     BillingMode: createJsonStringField(t),
     BillingExpr: createJsonStringField(t),
     RolePrice: createJsonStringField(t),
+    VideoPrice: createJsonStringField(t),
   })
 
 const createGroupSchema = (t: Translate) =>
@@ -183,6 +184,7 @@ export function RatioSettingsCard({
     BillingMode: normalizeJsonString(modelDefaults.BillingMode),
     BillingExpr: normalizeJsonString(modelDefaults.BillingExpr),
     RolePrice: normalizeJsonString(modelDefaults.RolePrice),
+    VideoPrice: normalizeJsonString(modelDefaults.VideoPrice),
   })
   const [savedModelValues, setSavedModelValues] = useState(
     modelNormalizedDefaults.current
@@ -261,6 +263,7 @@ export function RatioSettingsCard({
       BillingMode: normalizeJsonString(modelDefaults.BillingMode),
       BillingExpr: normalizeJsonString(modelDefaults.BillingExpr),
       RolePrice: normalizeJsonString(modelDefaults.RolePrice),
+      VideoPrice: normalizeJsonString(modelDefaults.VideoPrice),
     }
     setSavedModelValues(modelNormalizedDefaults.current)
 
@@ -279,6 +282,7 @@ export function RatioSettingsCard({
       BillingMode: formatJsonForTextarea(modelDefaults.BillingMode),
       BillingExpr: formatJsonForTextarea(modelDefaults.BillingExpr),
       RolePrice: formatJsonForTextarea(modelDefaults.RolePrice),
+      VideoPrice: formatJsonForTextarea(modelDefaults.VideoPrice),
     })
   }, [modelDefaults, modelForm])
 
@@ -329,12 +333,14 @@ export function RatioSettingsCard({
         BillingMode: normalizeJsonString(values.BillingMode),
         BillingExpr: normalizeJsonString(values.BillingExpr),
         RolePrice: normalizeJsonString(values.RolePrice),
+        VideoPrice: normalizeJsonString(values.VideoPrice),
       }
 
       const apiKeyMap: Record<string, string> = {
         BillingMode: 'billing_setting.billing_mode',
         BillingExpr: 'billing_setting.billing_expr',
         RolePrice: 'billing_setting.role_price',
+        VideoPrice: 'billing_setting.video_price',
       }
 
       const updates = (

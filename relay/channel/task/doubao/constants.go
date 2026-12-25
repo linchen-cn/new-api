@@ -11,6 +11,9 @@ var ModelList = []string{
 
 var ChannelName = "doubao-video"
 
+// defaultVideoResolution 请求未指定 resolution 时，按上游默认分辨率 720p 取分档单价。
+const defaultVideoResolution = "720p"
+
 // videoInputRatioMap 视频输入折扣比率（含视频单价 / 不含视频单价）。
 // 管理员应将 ModelRatio 设置为"不含视频"的较高费率，
 // 系统在检测到视频输入时自动乘以此折扣。

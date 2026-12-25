@@ -775,6 +775,9 @@ type TaskInfo struct {
 	Progress         string `json:"progress,omitempty"`
 	CompletionTokens int    `json:"completion_tokens,omitempty"` // 用于按倍率计费
 	TotalTokens      int    `json:"total_tokens,omitempty"`      // 用于按倍率计费
+	Duration         int    `json:"duration,omitempty"`          // 视频时长（秒），用于按秒结算
+	// BillingDetail 适配器给出的计费计算过程说明，写进异步差额结算日志内容
+	BillingDetail string `json:"-"`
 }
 
 func FailTaskInfo(reason string) *TaskInfo {

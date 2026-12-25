@@ -42,6 +42,14 @@ export type PricingMode =
   | 'per-request'
   | 'per_second'
   | 'tiered_expr'
+  | 'video'
+
+export type VideoBillingMode = 'per_second' | 'per_token'
+
+export type VideoPriceConfig = {
+  mode: VideoBillingMode
+  prices: Record<string, string>
+}
 
 export type LaneKey =
   | 'completion'
@@ -65,6 +73,7 @@ export type ModelRatioData = {
   billingExpr?: string
   requestRuleExpr?: string
   rolePrices?: Record<string, string>
+  videoPrices?: VideoPriceConfig
 }
 
 export type PreviewRow = {
@@ -165,6 +174,20 @@ export const rolePriceConfigs: Array<{
   },
 ]
 
+// 视频分档单价：按分辨率 × 是否含视频输入配置，key 与后端 billing_setting.video_price 保持一致
+export const videoResolutionTiers = ['480p', '720p', '1080p', '4k']
+
+export function videoPriceKey(resolution: string, withVideo: boolean): string {
+  return withVideo ? `${resolution}_video` : resolution
+}
+
+export const EMPTY_VIDEO_PRICES: Record<string, string> =
+  videoResolutionTiers.reduce<Record<string, string>>((acc, resolution) => {
+    acc[videoPriceKey(resolution, false)] = ''
+    acc[videoPriceKey(resolution, true)] = ''
+    return acc
+  }, {})
+
 export function hasValue(value: unknown): boolean {
   return (
     value !== '' && value !== null && value !== undefined && value !== false
@@ -237,6 +260,8 @@ export function buildPreviewRows(
   lanePrices: Record<LaneKey, string>,
   laneEnabled: Record<LaneKey, boolean>,
   rolePrices: Record<string, string>,
+  videoPrices: Record<string, string>,
+  videoMode: VideoBillingMode,
   t: (key: string) => string
 ): PreviewRow[] {
   if (mode === 'tiered_expr') {
@@ -250,6 +275,31 @@ export function buildPreviewRows(
         multiline: true,
       },
     ]
+  }
+
+  if (mode === 'video') {
+    const unit = videoMode === 'per_token' ? t('per 1M tokens') : t('second')
+    const rows: PreviewRow[] = [
+      {
+        key: 'mode',
+        label: t('Video billing mode'),
+        value: videoMode === 'per_token' ? t('Per-token') : t('Per second'),
+      },
+    ]
+    videoResolutionTiers.forEach((resolution) => {
+      ;[false, true].forEach((withVideo) => {
+        const value = videoPrices[videoPriceKey(resolution, withVideo)]
+        if (!value) return
+        rows.push({
+          key: videoPriceKey(resolution, withVideo),
+          label: `${resolution} · ${
+            withVideo ? t('With video input') : t('Without video input')
+          }`,
+          value: `$${value} / ${unit}`,
+        })
+      })
+    })
+    return rows
   }
 
   if (mode === 'per_second') {

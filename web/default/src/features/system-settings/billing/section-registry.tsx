@@ -38,6 +38,7 @@ const getModelDefaults = (settings: BillingSettings) => ({
   BillingMode: settings['billing_setting.billing_mode'],
   BillingExpr: settings['billing_setting.billing_expr'],
   RolePrice: settings['billing_setting.role_price'],
+  VideoPrice: settings['billing_setting.video_price'],
 })
 
 const getGroupDefaults = (settings: BillingSettings) => ({

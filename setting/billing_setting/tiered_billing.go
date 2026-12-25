@@ -2,6 +2,7 @@ package billing_setting
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/QuantumNous/new-api/pkg/billingexpr"
 	"github.com/QuantumNous/new-api/setting/config"
@@ -14,22 +15,39 @@ const (
 	BillingModePerSecond  = "per_second"
 	BillingModeField      = "billing_mode"
 	BillingExprField      = "billing_expr"
+
+	// 视频分档计费方式
+	VideoBillingModePerSecond = "per_second"
+	VideoBillingModePerToken  = "per_token"
 )
 
+// VideoPriceSetting 视频模型按分辨率与是否含视频输入配置的单价。
+// Mode 为 per_second 时 Prices 表示元/秒；为 per_token 时表示元/百万 token。
+// Prices 的 key 为分辨率（480p/720p/1080p/4k），含视频输入时追加 "_video" 后缀。
+// 未配置或单价为 0 的档位回退到模型原有的系数 / 倍率计费。
+type VideoPriceSetting struct {
+	Mode   string             `json:"mode"`
+	Prices map[string]float64 `json:"prices"`
+}
+
 // BillingSetting is managed by config.GlobalConfig.Register.
-// DB keys: billing_setting.billing_mode, billing_setting.billing_expr, billing_setting.role_price
+// DB keys: billing_setting.billing_mode, billing_setting.billing_expr, billing_setting.role_price,
+// billing_setting.video_price
 type BillingSetting struct {
 	BillingMode map[string]string `json:"billing_mode"`
 	BillingExpr map[string]string `json:"billing_expr"`
 	// RolePrice 按秒计费时按请求 content.role 区分的单价（美元/秒）：model -> role -> price。
 	// role 为空（文生音频）使用 ModelPrice；未配置的 role 回退 ModelPrice。
 	RolePrice map[string]map[string]float64 `json:"role_price"`
+	// VideoPrice 视频模型按分辨率与是否含视频输入配置的单价：model -> 分档配置。
+	VideoPrice map[string]VideoPriceSetting `json:"video_price"`
 }
 
 var billingSetting = BillingSetting{
 	BillingMode: make(map[string]string),
 	BillingExpr: make(map[string]string),
 	RolePrice:   make(map[string]map[string]float64),
+	VideoPrice:  make(map[string]VideoPriceSetting),
 }
 
 func init() {
@@ -63,6 +81,48 @@ func GetBillingExprCopy() map[string]string {
 // GetPerSecondRolePrices 返回模型按 role 区分的按秒单价（只读，调用方不得修改）
 func GetPerSecondRolePrices(model string) map[string]float64 {
 	return billingSetting.RolePrice[model]
+}
+
+// GetVideoPrice 返回模型的视频分档单价配置（只读，调用方不得修改）
+func GetVideoPrice(model string) (VideoPriceSetting, bool) {
+	setting, ok := billingSetting.VideoPrice[model]
+	return setting, ok
+}
+
+// VideoPriceKey 组合分档价格 key：分辨率转小写，2160p 归一到 4k，
+// 含视频输入时追加 "_video" 后缀。
+func VideoPriceKey(resolution string, withVideo bool) string {
+	key := strings.ToLower(strings.TrimSpace(resolution))
+	if key == "2160p" {
+		key = "4k"
+	}
+	if withVideo {
+		key += "_video"
+	}
+	return key
+}
+
+// Price 按分辨率与是否含视频输入取单价，未配置该档位时 ok 为 false。
+func (s VideoPriceSetting) Price(resolution string, withVideo bool) (float64, bool) {
+	price, ok := s.Prices[VideoPriceKey(resolution, withVideo)]
+	return price, ok
+}
+
+// HasAnyPrice 是否至少配置了一个大于 0 的档位单价。
+// 仅创建分档配置但未填写任何价格时，视为未配置计费。
+func (s VideoPriceSetting) HasAnyPrice() bool {
+	for _, price := range s.Prices {
+		if price > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// HasVideoPrice 模型是否配置了有效的视频分档单价。
+func HasVideoPrice(model string) bool {
+	setting, ok := GetVideoPrice(model)
+	return ok && setting.HasAnyPrice()
 }
 
 func GetPricingSyncData(base map[string]any) map[string]any {

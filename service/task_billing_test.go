@@ -619,6 +619,7 @@ func TestNonTerminalUpdate_NoBilling(t *testing.T) {
 
 type mockAdaptor struct {
 	adjustReturn int
+	adjustDetail string
 }
 
 func (m *mockAdaptor) Init(_ *relaycommon.RelayInfo) {}
@@ -626,7 +627,10 @@ func (m *mockAdaptor) FetchTask(string, string, map[string]any, string) (*http.R
 	return nil, nil
 }
 func (m *mockAdaptor) ParseTaskResult([]byte) (*relaycommon.TaskInfo, error) { return nil, nil }
-func (m *mockAdaptor) AdjustBillingOnComplete(_ *model.Task, _ *relaycommon.TaskInfo) int {
+func (m *mockAdaptor) AdjustBillingOnComplete(_ *model.Task, taskResult *relaycommon.TaskInfo) int {
+	if taskResult != nil {
+		taskResult.BillingDetail = m.adjustDetail
+	}
 	return m.adjustReturn
 }
 
@@ -717,4 +721,35 @@ func TestSettle_NonPerCallBilling_AppliesAdaptorAdjustment(t *testing.T) {
 	log := getLastLog(t)
 	require.NotNil(t, log)
 	assert.Equal(t, model.LogTypeRefund, log.Type)
+}
+
+// 异步差额结算日志需要完整记录计费过程，便于核对配置单价与实际扣费
+func TestSettle_AdaptorBillingDetailRecordedInLogContent(t *testing.T) {
+	truncate(t)
+	ctx := context.Background()
+
+	const userID, tokenID, channelID = 33, 33, 33
+	const initQuota, preConsumed = 10000, 5000
+	const adaptorQuota = 3000
+
+	seedUser(t, userID, initQuota)
+	seedToken(t, tokenID, userID, "sk-detail-log", 8000)
+	seedChannel(t, channelID)
+
+	task := makeTask(userID, channelID, preConsumed, tokenID, BillingSourceWallet, 0)
+
+	const detail = "视频分档计费[按秒] 档位=1080p_video 单价=0.0200元/秒 × 实际时长=3秒 = 0.0600元 × 分组倍率=1.00 = 0.0600元"
+	adaptor := &mockAdaptor{adjustReturn: adaptorQuota, adjustDetail: detail}
+	taskResult := &relaycommon.TaskInfo{Status: model.TaskStatusSuccess}
+
+	settleTaskBillingOnComplete(ctx, adaptor, task, taskResult)
+
+	log := getLastLog(t)
+	require.NotNil(t, log)
+	assert.Contains(t, log.Content, detail)
+	// 日志用金额（元）表示，不再输出额度
+	assert.Contains(t, log.Content, "预扣=0.0100元")
+	assert.Contains(t, log.Content, "实际应扣=0.0060元")
+	assert.Contains(t, log.Content, "差额=-0.0040元")
+	assert.NotContains(t, log.Content, "额度")
 }

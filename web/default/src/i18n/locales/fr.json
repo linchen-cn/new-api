@@ -5105,5 +5105,15 @@
     "Zhipu": "Zhipu",
     "Zhipu V4": "Zhipu V4",
     "Zoom": "Zoom"
-  }
+  },
+  "Video tiers": "Paliers vidéo",
+  "Video billing mode": "Mode de facturation vidéo",
+  "With video input": "Avec entrée vidéo",
+  "Without video input": "Sans entrée vidéo",
+  "per 1M tokens": "par million de tokens",
+  "USD price per 1M tokens returned by the upstream task.": "Prix en USD par million de tokens renvoyés par la tâche amont.",
+  "USD price per second of generated video, based on the task duration.": "Prix en USD par seconde de vidéo générée, selon la durée de la tâche.",
+  "Set the unit price for each resolution. Leave empty to fall back to the default ratio based billing.": "Définissez le prix unitaire par résolution. Laissez vide pour revenir à la facturation par ratio.",
+  "Billed per 1M tokens by resolution": "Facturé par million de tokens selon la résolution",
+  "Billed per second of duration by resolution": "Facturé par seconde de durée selon la résolution"
 }

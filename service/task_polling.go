@@ -682,7 +682,11 @@ func settleTaskBillingOnComplete(ctx context.Context, adaptor TaskPollingAdaptor
 	}
 	// 1. 优先让 adaptor 决定最终额度
 	if actualQuota := adaptor.AdjustBillingOnComplete(task, taskResult); actualQuota > 0 {
-		RecalculateTaskQuota(ctx, task, actualQuota, "adaptor计费调整", taskResult.CompletionTokens, taskResult.TotalTokens)
+		reason := "adaptor计费调整"
+		if detail := strings.TrimSpace(taskResult.BillingDetail); detail != "" {
+			reason = "adaptor计费调整：" + detail
+		}
+		RecalculateTaskQuota(ctx, task, actualQuota, reason, taskResult.CompletionTokens, taskResult.TotalTokens)
 		return
 	}
 	// 2. 回退到 token 重算
