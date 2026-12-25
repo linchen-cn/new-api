@@ -18,6 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { useNavigate } from '@tanstack/react-router'
 import i18n from 'i18next'
+import { normalizeInterfaceLanguage } from '@/i18n/languages'
 import { useAuthStore } from '@/stores/auth-store'
 import { getSelf } from '@/lib/api'
 import type { User } from '@/features/users/types'
@@ -76,8 +77,11 @@ export function useAuthRedirect() {
 
         // Restore saved language preference
         const savedLang = getSavedLanguage(user)
-        if (savedLang && savedLang !== i18n.language) {
-          i18n.changeLanguage(savedLang)
+        if (savedLang) {
+          const nextLanguage = normalizeInterfaceLanguage(savedLang)
+          if (nextLanguage !== i18n.language) {
+            i18n.changeLanguage(nextLanguage)
+          }
         }
       }
     } catch (error) {
